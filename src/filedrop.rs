@@ -130,21 +130,24 @@ fn wait(queue: &mut EventQueue<Drops>, drops: &mut Drops, stopped: &PipeReader) 
 struct Offer {
     offer: WlDataOffer,
     has_files: bool,
-    /// The program it comes from agreed to a copy.
-    is_agreed: bool,
+    /// It is known to be a copy. Hyprland calls it a move whenever the other program allows one, whatever is asked for.
+    is_copy: bool,
 }
 
 impl Offer {
     /// The files of what was dropped.
     fn receive(self, connection: &Connection) -> Result<Vec<PathBuf>, Failure> {
         let mut list = Vec::new();
-        if self.has_files && self.is_agreed {
+        if self.has_files {
             let (reader, writer) = std::io::pipe()?;
             self.offer.receive(FILE_LIST.to_owned(), writer.as_fd());
             connection.flush()?;
             drop(writer);
             list = read_list(reader);
-            self.offer.finish();
+            // After a move, this would tell the other program to delete its files.
+            if self.is_copy {
+                self.offer.finish();
+            }
         }
         self.offer.destroy();
         connection.flush()?;
@@ -213,7 +216,7 @@ impl Dispatch<WlDataDevice, ()> for Drops {
                 state.offer = Some(Offer {
                     offer: id,
                     has_files: false,
-                    is_agreed: false,
+                    is_copy: false,
                 });
             }
             wl_data_device::Event::Enter { serial, .. } => {
@@ -251,7 +254,7 @@ impl Dispatch<WlDataOffer, ()> for Drops {
         match event {
             wl_data_offer::Event::Offer { mime_type } => current.has_files |= mime_type == FILE_LIST,
             wl_data_offer::Event::Action { dnd_action } => {
-                current.is_agreed = dnd_action.into_result().is_ok_and(|action| action == DndAction::Copy);
+                current.is_copy = dnd_action.into_result().is_ok_and(|action| action == DndAction::Copy);
             }
             _ => {}
         }
