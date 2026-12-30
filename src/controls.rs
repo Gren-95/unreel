@@ -22,7 +22,7 @@ const SKIP_ICON: f32 = 24.0;
 const MENU_WIDTH: f32 = 260.0;
 const MENU_HEIGHT: f32 = 280.0;
 /// Of the bar, for what lies above it.
-pub const BAR_HEIGHT: f32 = 92.0;
+pub const BAR_HEIGHT: f32 = 74.0;
 
 /// How the bar is drawn right now.
 #[derive(Debug, Clone, Copy)]
