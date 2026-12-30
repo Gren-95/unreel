@@ -1,21 +1,31 @@
 //! dots-player: the dots' media player. The binary (main.rs) is a thin start over these modules.
 
+pub mod actions;
+pub mod app;
 pub mod ass;
+pub mod audioview;
 pub mod captions;
 pub mod cli;
 pub mod color;
 pub mod command;
+pub mod controls;
 pub mod engine;
 pub mod events;
+pub mod fade;
+pub mod filedrop;
 pub mod frame;
 pub mod frames;
 pub mod keys;
 pub mod library;
 pub mod pipeline;
+pub mod placing;
 pub mod playlist;
 pub mod selection;
+pub mod session;
 pub mod store;
+pub mod style;
 pub mod subtitles;
 pub mod textpads;
+pub mod timetext;
 pub mod tracks;
 pub mod video;

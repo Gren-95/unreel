@@ -47,6 +47,7 @@ pub struct State {
     pub target: Option<Duration>,
     pub next_target: Option<Duration>,
     pub last_position: Duration,
+    pub has_ended: bool,
     /// Since when the pipeline owes a picture, and whether it was opened again because that took too long.
     pub waiting_since: Option<Instant>,
     pub has_reopened: bool,
@@ -116,6 +117,7 @@ impl Inner {
                 has_jumped: false,
             });
             state.last_position = start;
+            state.has_ended = false;
             state.waiting_since = Some(Instant::now());
             state.target = None;
             state.next_target = None;
@@ -182,6 +184,7 @@ impl Inner {
         let speed = {
             let mut state = self.state();
             state.waiting_since = Some(Instant::now());
+            state.has_ended = false;
             state.speed
         };
         let jumped = self.playbin.seek(
@@ -260,6 +263,7 @@ impl Inner {
                     state.waiting_since = None;
                     state.target = None;
                     state.next_target = None;
+                    state.has_ended = true;
                 }
                 self.send(Event::End);
             }

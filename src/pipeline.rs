@@ -12,10 +12,11 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::command::Direction;
 use crate::engine::{Inner, State, set_hardware_decoders};
-use crate::events::{Event, PlayError, PlayState};
+use crate::events::{Event, PlayError, PlayState, Tags};
 use crate::frames::FrameSource;
 use crate::subtitles::Subtitles;
 use crate::textpads;
+use crate::tracks::Tracks;
 
 /// How often the bus thread looks whether it should end.
 const BUS_WAIT: gst::ClockTime = gst::ClockTime::from_mseconds(100);
@@ -198,6 +199,33 @@ impl Pipeline {
 
     pub fn set_muted(&self, is_muted: bool) {
         self.inner.playbin.set_property("mute", is_muted);
+    }
+
+    /// The file that plays; none after a failure.
+    pub fn path(&self) -> Option<PathBuf> {
+        Some(self.inner.state().path.clone()).filter(|path| !path.as_os_str().is_empty())
+    }
+
+    /// Whether the file has not shown anything yet.
+    pub fn is_opening(&self) -> bool {
+        self.inner.state().opening.is_some()
+    }
+
+    /// Whether playing has come to the end and is still there.
+    pub fn has_ended(&self) -> bool {
+        self.inner.state().has_ended
+    }
+
+    pub fn tags(&self) -> Tags {
+        self.inner.state().tags.clone()
+    }
+
+    pub fn tracks(&self) -> Tracks {
+        self.inner.state().tracks.clone()
+    }
+
+    pub fn has_video(&self) -> bool {
+        self.inner.state().has_video
     }
 
     pub fn select_audio(&self, index: usize) {

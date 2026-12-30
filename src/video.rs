@@ -9,12 +9,17 @@ use crate::frame::Frame;
 use crate::frames::FrameSource;
 use crate::subtitles::{Overlay, Subtitles};
 
-/// The widget. `subtitles` are drawn at the size of the window, so they stay sharp.
-pub fn view<'a, M: 'a>(frame: Option<Arc<Frame>>, subtitles: Subtitles) -> Element<'a, M> {
-    shader::Shader::new(Video { frame, subtitles })
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+/// The widget. `subtitles` are drawn at the size of the window, so they stay sharp, and above the lowest `covered` part
+/// of it, where the controls are.
+pub fn view<'a, M: 'a>(frame: Option<Arc<Frame>>, subtitles: Subtitles, covered: f32) -> Element<'a, M> {
+    shader::Shader::new(Video {
+        frame,
+        subtitles,
+        covered,
+    })
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
 }
 
 /// The newest frame, if there is one that was not taken yet.
@@ -25,6 +30,7 @@ pub fn next_frame(source: &FrameSource) -> Option<Arc<Frame>> {
 struct Video {
     frame: Option<Arc<Frame>>,
     subtitles: Subtitles,
+    covered: f32,
 }
 
 impl<M> shader::Program<M> for Video {
@@ -35,6 +41,7 @@ impl<M> shader::Program<M> for Video {
         Picture {
             frame: self.frame.clone(),
             subtitles: self.subtitles.clone(),
+            covered: self.covered,
         }
     }
 }
@@ -43,6 +50,7 @@ impl<M> shader::Program<M> for Video {
 struct Picture {
     frame: Option<Arc<Frame>>,
     subtitles: Subtitles,
+    covered: f32,
 }
 
 /// Left, top, width and height of a picture of `size` as large as fits into `space`, in the middle.
@@ -63,6 +71,11 @@ fn clip_corners([left, top, width, height]: [f32; 4], space: (f32, f32)) -> [f32
     let x = |dots: f32| dots / space.0 * 2.0 - 1.0;
     let y = |dots: f32| 1.0 - dots / space.1 * 2.0;
     [x(left), y(top), x(left + width), y(top + height)]
+}
+
+/// The top for something of `height` that would be at `top`, moved up until it ends above `floor`.
+fn above(top: f32, height: f32, floor: f32) -> f32 {
+    top.min((floor - height).max(0.0))
 }
 
 const UNIFORM_FLOATS: usize = 44;
@@ -237,8 +250,9 @@ impl shader::Primitive for Picture {
         let size = (place[2] as u32, place[3] as u32);
         if let Some(overlay) = self.subtitles.overlay(frame.time(), size) {
             painter.load_subtitle(device, queue, &overlay);
-            let corner = (place[0] + overlay.x as f32, place[1] + overlay.y as f32);
-            let area = [corner.0, corner.1, overlay.width as f32, overlay.height as f32];
+            let height = overlay.height as f32;
+            let top = above(place[1] + overlay.y as f32, height, space.1 - self.covered * scale);
+            let area = [place[0] + overlay.x as f32, top, overlay.width as f32, height];
             let numbers = uniforms(None, clip_corners(area, space), painter.wants_light);
             queue.write_buffer(&painter.subtitle.uniforms, 0, &bytes(&numbers));
             painter.has_subtitle = true;
@@ -359,6 +373,13 @@ mod tests {
         assert_eq!(fit((1920, 1080), (1920.0, 1200.0)), [0.0, 60.0, 1920.0, 1080.0]);
         assert_eq!(fit((100, 200), (400.0, 400.0)), [100.0, 0.0, 200.0, 400.0]);
         assert_eq!(fit((0, 0), (10.0, 10.0)), [0.0, 0.0, 10.0, 10.0]);
+    }
+
+    #[test]
+    fn should_lift_subtitles_above_the_controls() {
+        assert_eq!(above(600.0, 50.0, 720.0), 600.0);
+        assert_eq!(above(660.0, 50.0, 628.0), 578.0);
+        assert_eq!(above(0.0, 700.0, 628.0), 0.0);
     }
 
     #[test]

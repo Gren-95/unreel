@@ -1,6 +1,8 @@
 //! Which files are media, and what a folder on the command line stands for.
 
 use std::cmp::Ordering;
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 const VIDEO: &[&str] = &[
@@ -38,6 +40,12 @@ pub fn expand(paths: &[PathBuf]) -> Vec<PathBuf> {
         }
     }
     files
+}
+
+/// The paths in a program's output, one on each line.
+pub fn lines(output: &[u8]) -> Vec<PathBuf> {
+    let lines = output.split(|byte| *byte == b'\n').filter(|line| !line.is_empty());
+    lines.map(|line| PathBuf::from(OsStr::from_bytes(line))).collect()
 }
 
 /// The subtitle files beside a video: named as it is, with anything after a dot (`Film.srt`, `Film.en.ass`).
@@ -189,5 +197,14 @@ mod tests {
         }
         assert_eq!(subtitles_for(&film), expected);
         assert!(subtitles_for(Path::new("/nowhere/Film.mkv")).is_empty());
+    }
+
+    #[test]
+    fn should_read_paths_from_lines() {
+        assert_eq!(
+            lines("/a b.mkv\n/õ.mp3\n".as_bytes()),
+            [PathBuf::from("/a b.mkv"), PathBuf::from("/õ.mp3")]
+        );
+        assert!(lines(b"\n").is_empty());
     }
 }

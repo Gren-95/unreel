@@ -99,7 +99,7 @@ fn update(show: &mut Show, message: Message) {
 }
 
 fn view(show: &Show) -> iced::Element<'_, Message> {
-    video::view(show.frame.clone(), show.pipeline.subtitles())
+    video::view(show.frame.clone(), show.pipeline.subtitles(), 0.0)
 }
 
 fn events() -> impl Stream<Item = Message> {
