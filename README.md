@@ -115,7 +115,7 @@ taken once, so there is never a second background player.
 
 | File | Does |
 |---|---|
-| `pipeline.rs`, `engine.rs`, `selection.rs` | One GStreamer `playbin3`: opening, jumping, speed, tracks, going on without a gap, and falling back to software decoding |
+| `pipeline.rs`, `playbin.rs`, `engine.rs`, `selection.rs` | One GStreamer `playbin3`: opening, jumping, speed, tracks, going on without a gap, and falling back to software decoding |
 | `frames.rs`, `frame.rs`, `color.rs` | The decoded picture, its direction and size, and the maths from its numbers to the screen's colours (BT.601, BT.709, BT.2020, HDR10, HLG) |
 | `video.rs`, `video.wgsl` | Draws the picture and the subtitles on the graphics chip |
 | `subtitles.rs`, `ass.rs`, `captions.rs`, `textpads.rs` | Subtitles, drawn by libass at the size of the window; SRT and WebVTT are turned into ASS first |
