@@ -2,12 +2,11 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use gstreamer as gst;
-use gstreamer::glib;
 use gstreamer::prelude::*;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
@@ -16,9 +15,9 @@ use crate::engine::{Inner, State, set_hardware_decoders};
 use crate::events::{Event, PlayError, PlayState, Tags};
 use crate::frames::FrameSource;
 use crate::languages::Languages;
-use crate::spectrum::{self, Levels, Spectrum};
+use crate::playbin::{Playbin, unreadable};
+use crate::spectrum::{Levels, Spectrum};
 use crate::subtitles::Subtitles;
-use crate::textpads;
 use crate::tracks::Tracks;
 
 /// How often the bus thread looks whether it should end.
@@ -42,104 +41,36 @@ pub struct Pipeline {
     bus_thread: Option<JoinHandle<()>>,
 }
 
-fn unreadable(error: impl std::fmt::Display) -> PlayError {
-    PlayError::Unreadable(error.to_string())
-}
-
-/// Lets the player answer which of a file's streams to play.
-fn ask_for_streams(decoder: &gst::Element, inner: Weak<Inner>) {
-    decoder.connect("select-stream", false, move |values| {
-        let is_wanted = || {
-            let collection = values.get(1)?.get::<gst::StreamCollection>().ok()?;
-            let stream = values.get(2)?.get::<gst::Stream>().ok()?;
-            Some(inner.upgrade()?.wants_stream(&collection, &stream))
-        };
-        // -1 leaves it to GStreamer.
-        Some(is_wanted().map_or(-1, i32::from).to_value())
-    });
-}
-
-/// Keeps the pitch when the speed changes and, with `is_metered`, measures the sound.
-fn sound_filter(is_metered: bool) -> Result<(gst::Element, Option<gst::Element>), glib::Error> {
-    if !is_metered {
-        return Ok((gst::parse::bin_from_description("scaletempo", true)?.upcast(), None));
-    }
-    let bin = gst::parse::bin_from_description("scaletempo ! audioconvert ! spectrum name=meter", true)?;
-    let meter = bin.by_name("meter");
-    if let Some(meter) = &meter {
-        meter.set_property("bands", spectrum::BANDS);
-        meter.set_property("interval", spectrum::INTERVAL.as_nanos() as u64);
-        meter.set_property("threshold", spectrum::SILENCE as i32);
-        // Only for music, once it is known what plays.
-        meter.set_property("post-messages", false);
-    }
-    Ok((bin.upcast(), meter))
-}
-
 impl Pipeline {
     pub fn new(sinks: Sinks) -> Result<(Self, UnboundedReceiver<Event>), PlayError> {
         gst::init().map_err(unreadable)?;
-        let playbin = gst::ElementFactory::make("playbin3")
-            .build()
-            .map_err(unreadable)?
-            .downcast::<gst::Pipeline>()
-            .map_err(|_| PlayError::Unreadable("playbin3 is not a pipeline".to_owned()))?;
         let (events, receiver) = unbounded_channel();
         let frames = FrameSource::default();
-        let subtitles = Subtitles::default();
-        if sinks == Sinks::AudioOnly {
-            playbin.set_property_from_str("flags", "audio+soft-volume");
-        } else {
-            playbin.set_property_from_str("flags", "video+audio+soft-volume+deinterlace");
-            let frame_events = events.clone();
-            let sink = frames.sink(move || drop(frame_events.send(Event::Frame)));
-            playbin.set_property("video-sink", sink.map_err(unreadable)?);
-        }
-        if sinks == Sinks::Test || cfg!(feature = "silent") {
-            let sink = gst::ElementFactory::make("fakesink").property("sync", true).build();
-            playbin.set_property("audio-sink", sink.map_err(unreadable)?);
-        }
-        let (filter, meter) = sound_filter(sinks != Sinks::AudioOnly).map_err(unreadable)?;
-        playbin.set_property("audio-filter", filter);
-
+        let playbin = Playbin::new(sinks, &frames, &events)?;
         let state = State {
             speed: 1.0,
             ..State::default()
         };
-        let inner = Arc::new(Inner {
-            playbin,
+        let inner = Arc::new_cyclic(|me| Inner {
+            me: me.clone(),
+            sinks,
+            playbin: Mutex::new(playbin.clone()),
             events,
             ops: Mutex::default(),
             state: Mutex::new(state),
             frames,
-            subtitles: subtitles.clone(),
-            meter,
+            subtitles: Subtitles::default(),
             levels: Levels::default(),
             is_closing: AtomicBool::new(false),
         });
-        let weak = Arc::downgrade(&inner);
-        inner.playbin.connect("about-to-finish", false, move |_| {
-            if let Some(inner) = weak.upgrade() {
-                inner.hand_over_queued();
-            }
-            None
-        });
-        let weak = Arc::downgrade(&inner);
-        inner.playbin.connect_deep_element_added(move |_, _, element| {
-            if element
-                .factory()
-                .is_some_and(|factory| factory.name() == "uridecodebin3")
-            {
-                ask_for_streams(element, weak.clone());
-            }
-            textpads::watch(element, &subtitles);
-        });
-        let bus = inner.playbin.bus().expect("a pipeline has a bus");
+        playbin.connect(&inner);
         let reader = Arc::clone(&inner);
         let bus_thread = std::thread::spawn(move || {
             while !reader.is_closing.load(Ordering::Acquire) {
+                let playbin = reader.playbin();
+                let bus = playbin.bus().expect("a pipeline has a bus");
                 if let Some(message) = bus.timed_pop(BUS_WAIT) {
-                    reader.on_message(&message);
+                    reader.on_message(&playbin, &message);
                 }
                 reader.reopen_if_stuck();
             }
@@ -220,11 +151,11 @@ impl Pipeline {
 
     /// 1.0 is 100%. On a cubic scale, so 50% sounds about half as loud.
     pub fn set_volume(&self, volume: f64) {
-        self.inner.playbin.set_property("volume", volume.max(0.0).powi(3));
+        self.inner.playbin().set_property("volume", volume.max(0.0).powi(3));
     }
 
     pub fn set_muted(&self, is_muted: bool) {
-        self.inner.playbin.set_property("mute", is_muted);
+        self.inner.playbin().set_property("mute", is_muted);
     }
 
     /// How loud each pitch is of what is heard now; only of music, and only while it plays.
@@ -232,7 +163,7 @@ impl Pipeline {
         if self.state() != PlayState::Playing || self.is_seeking() {
             return None;
         }
-        let now = self.inner.playbin.current_running_time()?;
+        let now = self.inner.playbin().current_running_time()?;
         self.inner.levels.at(now.into())
     }
 
@@ -308,11 +239,32 @@ impl Drop for Pipeline {
         self.inner.is_closing.store(true, Ordering::Release);
         {
             let _ops = self.inner.ops();
-            let _ = self.inner.playbin.set_state(gst::State::Null);
+            let _ = self.inner.playbin().set_state(gst::State::Null);
         }
         if let Some(thread) = self.bus_thread.take() {
             let _ = thread.join();
         }
         set_hardware_decoders(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_not_open_a_file_in_a_pipeline_where_one_never_finished_opening() {
+        let (pipeline, _events) = Pipeline::new(Sinks::Test).unwrap();
+        pipeline.set_volume(0.5);
+        pipeline.set_muted(true);
+        let file = Path::new(env!("CARGO_MANIFEST_PATH"));
+        let first = pipeline.inner.playbin();
+        pipeline.open(file, &[], Duration::ZERO);
+        assert_eq!(pipeline.inner.playbin(), first);
+        pipeline.open(file, &[], Duration::ZERO);
+        let second = pipeline.inner.playbin();
+        assert_ne!(second, first);
+        assert_eq!(second.property::<f64>("volume"), 0.125);
+        assert!(second.property::<bool>("mute"));
     }
 }

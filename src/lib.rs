@@ -24,6 +24,7 @@ pub mod library;
 pub mod mpris;
 pub mod pipeline;
 pub mod placing;
+pub mod playbin;
 pub mod playlist;
 pub mod report;
 pub mod screenshot;
