@@ -7,6 +7,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use gstreamer as gst;
+use gstreamer::glib;
 use gstreamer::prelude::*;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
@@ -14,6 +15,7 @@ use crate::command::Direction;
 use crate::engine::{Inner, State, set_hardware_decoders};
 use crate::events::{Event, PlayError, PlayState, Tags};
 use crate::frames::FrameSource;
+use crate::spectrum::{self, Levels, Spectrum};
 use crate::subtitles::Subtitles;
 use crate::textpads;
 use crate::tracks::Tracks;
@@ -56,6 +58,23 @@ fn ask_for_streams(decoder: &gst::Element, inner: Weak<Inner>) {
     });
 }
 
+/// Keeps the pitch when the speed changes and, with `is_metered`, measures the sound.
+fn sound_filter(is_metered: bool) -> Result<(gst::Element, Option<gst::Element>), glib::Error> {
+    if !is_metered {
+        return Ok((gst::parse::bin_from_description("scaletempo", true)?.upcast(), None));
+    }
+    let bin = gst::parse::bin_from_description("scaletempo ! audioconvert ! spectrum name=meter", true)?;
+    let meter = bin.by_name("meter");
+    if let Some(meter) = &meter {
+        meter.set_property("bands", spectrum::BANDS);
+        meter.set_property("interval", spectrum::INTERVAL.as_nanos() as u64);
+        meter.set_property("threshold", spectrum::SILENCE as i32);
+        // Only for music, once it is known what plays.
+        meter.set_property("post-messages", false);
+    }
+    Ok((bin.upcast(), meter))
+}
+
 impl Pipeline {
     pub fn new(sinks: Sinks) -> Result<(Self, UnboundedReceiver<Event>), PlayError> {
         gst::init().map_err(unreadable)?;
@@ -79,9 +98,8 @@ impl Pipeline {
             let sink = gst::ElementFactory::make("fakesink").property("sync", true).build();
             playbin.set_property("audio-sink", sink.map_err(unreadable)?);
         }
-        // Keeps the pitch when the speed changes.
-        let tempo = gst::ElementFactory::make("scaletempo").build().map_err(unreadable)?;
-        playbin.set_property("audio-filter", tempo);
+        let (filter, meter) = sound_filter(sinks != Sinks::AudioOnly).map_err(unreadable)?;
+        playbin.set_property("audio-filter", filter);
 
         let state = State {
             speed: 1.0,
@@ -94,6 +112,8 @@ impl Pipeline {
             state: Mutex::new(state),
             frames,
             subtitles: subtitles.clone(),
+            meter,
+            levels: Levels::default(),
             is_closing: AtomicBool::new(false),
         });
         let weak = Arc::downgrade(&inner);
@@ -199,6 +219,15 @@ impl Pipeline {
 
     pub fn set_muted(&self, is_muted: bool) {
         self.inner.playbin.set_property("mute", is_muted);
+    }
+
+    /// How loud each pitch is of what is heard now; only of music, and only while it plays.
+    pub fn heard(&self) -> Option<Spectrum> {
+        if self.state() != PlayState::Playing || self.is_seeking() {
+            return None;
+        }
+        let now = self.inner.playbin.current_running_time()?;
+        self.inner.levels.at(now.into())
     }
 
     /// The file that plays; none after a failure.

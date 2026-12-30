@@ -9,7 +9,7 @@ const LARGEST: f32 = 0.9;
 /// Room for the controls.
 const SMALLEST_WIDTH: f32 = 480.0;
 pub const MIN_SIZE: (f32, f32) = (320.0, 200.0);
-pub const MUSIC_SIZE: (f32, f32) = (460.0, 620.0);
+pub const MUSIC_SIZE: (f32, f32) = (480.0, 640.0);
 pub const EMPTY_SIZE: (f32, f32) = (640.0, 400.0);
 /// Taken when Hyprland does not say how large the screen is.
 const USUAL_SCREEN: Screen = Screen {

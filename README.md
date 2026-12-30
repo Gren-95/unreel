@@ -33,6 +33,8 @@ this computer only.
 The controls lie over the bottom of the video, with play in the middle between 5 seconds back and on, and go, with the pointer, two seconds after the mouse stops. Click plays
 or pauses, a double click is fullscreen, and the wheel changes the volume. Files dropped on the window replace the list.
 
+While music plays, bars move with it: bass on the left, treble on the right, as high as the music is loud.
+
 | Key | Does |
 |---|---|
 | `Space`, `P` | play or pause |
@@ -75,6 +77,7 @@ playing twice.
 | `mpris.rs`, `art.rs` | The media interface and the covers it shows |
 | `app.rs`, `controls.rs`, `audioview.rs`, `actions.rs`, `fade.rs`, `placing.rs` | The window |
 | `filedrop.rs` | Files dropped on the window, which winit does not report on Wayland |
+| `spectrum.rs`, `visualizer.rs` | The bars that move with the music, from GStreamer's `spectrum` at the time it is heard |
 | `background.rs` | Music without a window; no graphics are started |
 | `screenshot.rs` | Stills as PNG |
 

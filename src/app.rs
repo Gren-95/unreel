@@ -19,6 +19,7 @@ use crate::events::{Event, PlayState};
 use crate::fade::Fade;
 use crate::frame::Frame;
 use crate::session::{Effect, Session, Status, file_name};
+use crate::visualizer::Visualizer;
 use crate::{art, filedrop, keys, library, mpris, placing, screenshot, style, video};
 
 /// A second click this soon makes a double click; only then is a single one sure to be single.
@@ -92,6 +93,7 @@ pub struct App {
     /// Touchpad scrolling that did not make a whole step yet.
     scrolled_dots: f32,
     list: Scrolled,
+    visualizer: Visualizer,
     theme: Theme,
     now: Instant,
     drops: Option<filedrop::Listener>,
@@ -167,6 +169,7 @@ impl App {
             last_click: None,
             scrolled_dots: 0.0,
             list: Scrolled::default(),
+            visualizer: Visualizer::new(now),
             theme: style::theme(accent),
             now,
             drops: None,
@@ -259,6 +262,11 @@ impl App {
         }
         if self.status.path.is_none() {
             self.page = Page::Empty;
+        }
+        if self.page == Page::Music {
+            let heard = self.session.pipeline().heard();
+            let width = self.size.width - 2.0 * audioview::PADDING;
+            self.visualizer.update(heard.as_ref(), width, self.now);
         }
         let shown = actions::controls(&self.status, self.size.width);
         self.focus = self.focus.filter(|control| shown.contains(control));
@@ -501,8 +509,10 @@ impl App {
             iced::time::every(SAVE_TICK).map(|_| Message::Tick),
         ];
         let opacity = self.fade.opacity(self.now);
-        let is_moving = self.status.state == PlayState::Playing && opacity > 0.0;
-        if self.fade.is_fading(self.now) {
+        let is_playing = self.status.state == PlayState::Playing;
+        let is_moving = is_playing && opacity > 0.0;
+        let has_moving_bars = self.page == Page::Music && (is_playing || !self.visualizer.is_still());
+        if has_moving_bars || self.fade.is_fading(self.now) {
             all.push(window::frames().map(|_| Message::Redraw));
         } else if is_moving || self.fade.is_waiting(self.now) || self.message.is_some() {
             all.push(iced::time::every(TICK).map(|_| Message::Redraw));
@@ -576,6 +586,7 @@ impl App {
             self.cover.as_ref(),
             list,
             self.list,
+            &self.visualizer,
             (width, height - BAR_HEIGHT),
         );
         let page = mouse_area(container(page).height(Fill)).on_press(Message::MousePressed);

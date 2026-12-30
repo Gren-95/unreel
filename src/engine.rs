@@ -16,6 +16,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::events::{self, Event, PlayError, PlayState, Tags};
 use crate::frames::FrameSource;
+use crate::spectrum::{Levels, Spectrum};
 use crate::subtitles::Subtitles;
 use crate::tracks::{SubtitleChoice, Tracks};
 
@@ -79,6 +80,9 @@ pub struct Inner {
     pub state: Mutex<State>,
     pub frames: FrameSource,
     pub subtitles: Subtitles,
+    /// Measures the sound for the bars on the music page.
+    pub meter: Option<gst::Element>,
+    pub levels: Levels,
     pub is_closing: AtomicBool,
 }
 
@@ -266,6 +270,9 @@ impl Inner {
             MessageView::StreamStart(_) => self.on_stream_start(),
             MessageView::Tag(tag) => self.on_tags(&tag.tags()),
             MessageView::Element(element) => {
+                if let Some((time, spectrum)) = Spectrum::read(element) {
+                    return self.levels.push(time, spectrum);
+                }
                 if let Some(format) = events::missing_format(element) {
                     self.state().missing = Some(format);
                 }
@@ -309,6 +316,9 @@ impl Inner {
             let (has_video, missing) = (state.has_video, state.missing.take());
             drop(state);
             self.refresh_tracks();
+            if let Some(meter) = &self.meter {
+                meter.set_property("post-messages", !has_video);
+            }
             if let Some(format) = missing {
                 self.send(Event::PartMissing(format));
             }

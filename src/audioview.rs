@@ -11,12 +11,26 @@ use crate::app::Message;
 use crate::command::Command;
 use crate::session::Status;
 use crate::style;
+use crate::visualizer::Visualizer;
 
 /// The list, for scrolling it to the song that plays.
 pub const LIST: &str = "songs";
 const ROW: f32 = 32.0;
 /// Rows drawn beside those in sight, so a quick scroll does not show a gap.
 const SPARE_ROWS: usize = 8;
+
+pub const PADDING: f32 = 16.0;
+/// A page lower than this has no room for the bars.
+const LOWEST_WITH_BARS: f32 = 300.0;
+
+/// How high the bars of the visualizer are on a page of `height`; 0 for none.
+fn bars_height(height: f32) -> f32 {
+    if height < LOWEST_WITH_BARS {
+        0.0
+    } else {
+        (height * 0.18).min(180.0)
+    }
+}
 
 /// The part of the list that is in sight.
 #[derive(Debug, Clone, Copy, Default)]
@@ -100,6 +114,7 @@ pub fn view<'a>(
     art: Option<&image::Handle>,
     (items, current): (&[PathBuf], usize),
     scrolled: Scrolled,
+    visualizer: &'a Visualizer,
     (width, height): (f32, f32),
 ) -> Element<'a, Message> {
     let tags = &status.tags;
@@ -116,19 +131,22 @@ pub fn view<'a>(
         .color(style::MUTED)
         .wrapping(text::Wrapping::WordOrGlyph);
     let has_list = items.len() > 1;
+    let bars_height = bars_height(height);
+    let bars = (bars_height > 0.0).then(|| visualizer.view(bars_height));
     if !has_list {
-        let size = (width - 48.0).min(height - 110.0).clamp(48.0, 420.0);
+        let size = (width - 48.0).min(height - bars_height - 126.0).clamp(48.0, 420.0);
         let words = column![title, about].spacing(4).align_x(Alignment::Center);
         let content = column![cover(art, size), words].spacing(16).align_x(Alignment::Center);
-        return container(content).padding(12).center(Fill).clip(true).into();
+        let content = container(content).center(Fill).clip(true);
+        return column![content, bars].spacing(16).padding(PADDING).into();
     }
     let size = (width * 0.3).clamp(48.0, 160.0).min((height * 0.45).max(48.0));
     let head = row![cover(art, size), column![title, about].spacing(4).width(Fill)]
         .spacing(16)
         .align_y(Alignment::Center);
-    column![head, list(items, current, scrolled)]
+    column![head, bars, list(items, current, scrolled)]
         .spacing(16)
-        .padding(16)
+        .padding(PADDING)
         .into()
 }
 

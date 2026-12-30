@@ -174,3 +174,23 @@ fn should_close_quickly_while_playing() {
     drop(player);
     assert!(start.elapsed() < Duration::from_secs(1));
 }
+
+#[test]
+fn should_measure_music_but_not_the_sound_of_a_video() {
+    let dir = Scratch::new("spectrum");
+    // A tone of 440 Hz.
+    let mut player = Player::open(&clips::audio(&dir.0, "a.flac", 3));
+    player.ready();
+    std::thread::sleep(Duration::from_millis(500));
+    let heard = player.pipeline.heard().expect("the sound is measured");
+    let loudest = (0..heard.bands.len()).max_by(|a, b| heard.bands[*a].total_cmp(&heard.bands[*b]));
+    let hz = loudest.unwrap() as f32 * heard.hz_per_band;
+    assert!((hz - 440.0).abs() < 40.0, "{hz}");
+    player.pipeline.pause();
+    assert_eq!(player.pipeline.heard(), None);
+
+    let mut player = Player::open(&clips::video(&dir.0, "a.mkv", 2));
+    player.ready();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(player.pipeline.heard(), None);
+}

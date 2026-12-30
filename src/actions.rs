@@ -50,8 +50,10 @@ pub enum Action {
 }
 
 pub const SPEEDS: [f64; 8] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0];
-/// Narrower than this only the most used controls fit beside the ones in the middle.
+/// From this width all controls fit beside the ones in the middle.
 const WIDE: f32 = 560.0;
+/// From this one, those for a list of songs; narrower, only the most used.
+const MEDIUM: f32 = 470.0;
 
 /// The controls to show in a window of `width`, in the order they are laid out in.
 pub fn controls(status: &Status, width: f32) -> Vec<Control> {
@@ -60,20 +62,21 @@ pub fn controls(status: &Status, width: f32) -> Vec<Control> {
     }
     let is_list = status.has_next || status.has_previous;
     let is_wide = width >= WIDE;
+    let is_medium = width >= MEDIUM;
     let all = [
         (Control::Seek, true),
         (Control::Mute, true),
         (Control::Volume, is_wide),
-        (Control::Previous, is_list && is_wide),
+        (Control::Previous, is_list && is_medium),
         (Control::Back, true),
         (Control::Play, true),
         (Control::Forward, true),
-        (Control::Next, is_list && is_wide),
-        (Control::Shuffle, is_list && is_wide && !status.has_video),
-        (Control::Repeat, is_wide && !status.has_video),
+        (Control::Next, is_list && is_medium),
+        (Control::Shuffle, is_list && is_medium && !status.has_video),
+        (Control::Repeat, is_medium && !status.has_video),
         (Control::Subtitles, !status.tracks.subtitles.is_empty()),
         (Control::Sound, status.tracks.audio.len() > 1),
-        (Control::Speed, is_wide),
+        (Control::Speed, is_wide || (is_medium && !status.has_video)),
         (Control::Fullscreen, status.has_video),
     ];
     all.into_iter()
@@ -275,6 +278,23 @@ mod tests {
         let by = |control| press(control, &status);
         assert_eq!(by(Control::Back), Some(Action::Command(Command::SeekBy(-5.0))));
         assert_eq!(by(Control::Forward), Some(Action::Command(Command::SeekBy(5.0))));
+    }
+
+    #[test]
+    fn should_have_all_for_a_list_of_songs_in_the_music_window() {
+        let mut status = status();
+        status.has_video = false;
+        status.has_next = true;
+        let shown = controls(&status, crate::placing::MUSIC_SIZE.0);
+        for control in [
+            Control::Previous,
+            Control::Next,
+            Control::Shuffle,
+            Control::Repeat,
+            Control::Speed,
+        ] {
+            assert!(shown.contains(&control), "{control:?}");
+        }
     }
 
     #[test]
