@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use gstreamer::glib;
 
+use crate::timetext::parse_time;
+
 /// For files that are not UTF-8: Western Europe, and the Baltic languages. Estonian is the same in both but for š and ž.
 const WESTERN: &str = "WINDOWS-1252";
 const BALTIC: &str = "WINDOWS-1257";
@@ -61,12 +63,7 @@ fn older_encoding(bytes: &[u8]) -> &'static str {
 
 /// `01:02:03,456`, `02:03.456`.
 fn time(text: &str) -> Option<Duration> {
-    let mut seconds = 0.0;
-    for part in text.trim().replace(',', ".").split(':') {
-        let part: f64 = part.trim().parse().ok().filter(|part: &f64| *part >= 0.0)?;
-        seconds = seconds * 60.0 + part;
-    }
-    Duration::try_from_secs_f64((seconds * 1000.0).round() / 1000.0).ok()
+    parse_time(&text.replace(',', "."))
 }
 
 /// The lines of an SRT or WebVTT file. Everything that is not a time line with text under it is passed over.

@@ -12,6 +12,7 @@ use dots_player::events::{Event, PlayState};
 use dots_player::pipeline::{Pipeline, Sinks};
 use dots_player::playlist::{Playlist, Repeat};
 use dots_player::session::{Effect, Session};
+use dots_player::start::Start;
 use dots_player::store::{Mode, Store};
 use player::{LIMIT, assert_near};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -32,6 +33,16 @@ impl Run {
         let playlist = Playlist::new(files.iter().map(|path| path.to_path_buf()).collect());
         Self {
             session: Session::new(pipeline, playlist, store(dir), mode),
+            events,
+            effects: Vec::new(),
+        }
+    }
+
+    fn started(dir: &Scratch, files: &[&Path], start: Start) -> Self {
+        let (pipeline, events) = Pipeline::new(Sinks::Test).unwrap();
+        let playlist = Playlist::new(files.iter().map(|path| path.to_path_buf()).collect());
+        Self {
+            session: Session::start(pipeline, playlist, store(dir), Mode::Window, start),
             events,
             effects: Vec::new(),
         }
@@ -394,4 +405,79 @@ fn should_learn_a_length_that_comes_late() {
         "{:?}",
         run.session.status().length
     );
+}
+
+#[test]
+fn should_start_as_the_command_line_asks() {
+    let dir = Scratch::new("startas");
+    let film = clips::video(&dir.0, "film.mkv", 20);
+    store(&dir).set_volume(Mode::Window, 0.8).unwrap();
+    let start = Start {
+        position: Some(Duration::from_secs(12)),
+        volume: Some(0.3),
+        speed: Some(1.5),
+        is_paused: true,
+        is_muted: true,
+        repeat: Repeat::All,
+        ..Start::default()
+    };
+    let mut run = Run::started(&dir, &[&film], start);
+    run.ready();
+    let status = run.session.status();
+    assert_near(status.position, 12.0, 0.1);
+    assert_eq!((status.volume, status.speed, status.muted), (0.3, 1.5, true));
+    assert_eq!((status.state, status.repeat), (PlayState::Paused, Repeat::All));
+    run.apply(Command::Quit);
+    assert_eq!(store(&dir).volume(Mode::Window), 0.8, "only for this time");
+}
+
+#[test]
+fn should_begin_afresh_when_asked() {
+    let dir = Scratch::new("afresh");
+    let film = clips::video(&dir.0, "film.mkv", 20);
+    let kept = store(&dir).remember(&film, Duration::from_secs(9), Duration::from_secs(20));
+    kept.unwrap();
+    let start = |is_fresh| Start {
+        is_fresh,
+        is_paused: true,
+        ..Start::default()
+    };
+    for (is_fresh, expected) in [(true, 0.0), (false, 9.0)] {
+        let mut run = Run::started(&dir, &[&film], start(is_fresh));
+        run.ready();
+        assert_near(run.session.status().position, expected, 0.1);
+    }
+}
+
+#[test]
+fn should_show_the_subtitles_that_were_asked_for() {
+    let dir = Scratch::new("asksubs");
+    let film = clips::video(&dir.0, "film.mkv", 5);
+    let file = |name: &str| {
+        let path = dir.0.join(name);
+        std::fs::write(&path, "1\n00:00:00,000 --> 00:00:04,000\nx\n").unwrap();
+        path
+    };
+    file("film.en.srt");
+    file("film.et.srt");
+    let shown = |start: Start| {
+        let mut run = Run::started(&dir, &[&film], start);
+        run.ready();
+        let tracks = run.session.status().tracks;
+        tracks.subtitle.map(|index| tracks.subtitles[index].label.clone())
+    };
+    let asked = Start {
+        subtitles: Some(file("other.srt")),
+        ..Start::default()
+    };
+    assert_eq!(shown(asked).as_deref(), Some("other.srt"));
+    let none = Start {
+        has_no_subtitles: true,
+        ..Start::default()
+    };
+    assert_eq!(shown(none), None);
+    let mut estonian = Start::default();
+    estonian.languages.subtitles = vec!["et".to_owned()];
+    assert_eq!(shown(estonian).as_deref(), Some("film.et.srt"));
+    assert_eq!(shown(Start::default()).as_deref(), Some("film.en.srt"));
 }

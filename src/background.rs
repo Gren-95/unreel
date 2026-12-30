@@ -9,10 +9,11 @@ use crate::mpris::{self, Handle, MUSIC_NAME, MprisError};
 use crate::pipeline::{Pipeline, Sinks};
 use crate::playlist::Playlist;
 use crate::session::{Effect, Session};
+use crate::start::Start;
 use crate::store::{self, Mode, Store};
 
 /// Plays the list to its end. When background music is playing already, it is left alone and this one ends.
-pub fn run(playlist: Playlist, sinks: Sinks) -> Result<(), String> {
+pub fn run(playlist: Playlist, sinks: Sinks, start: Start) -> Result<(), String> {
     let (sender, commands) = unbounded_channel();
     let media = match mpris::serve(MUSIC_NAME, sender) {
         Ok(media) => Some(media),
@@ -27,7 +28,7 @@ pub fn run(playlist: Playlist, sinks: Sinks) -> Result<(), String> {
     };
     let (pipeline, events) = Pipeline::new(sinks).map_err(|error| error.to_string())?;
     let store = Store::open(store::default_dir());
-    let session = Session::new(pipeline, playlist, store, Mode::Background);
+    let session = Session::start(pipeline, playlist, store, Mode::Background, start);
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

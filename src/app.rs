@@ -342,6 +342,7 @@ impl App {
             min_size: Some(placing::MIN_SIZE.into()),
             decorations: false,
             exit_on_close_request: false,
+            fullscreen: self.status.is_fullscreen,
             // Wayland app id: matches dots-player.desktop and the float rule in rules.lua.
             platform_specific: window::settings::PlatformSpecific {
                 application_id: "dots-player".to_owned(),

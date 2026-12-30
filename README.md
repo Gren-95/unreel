@@ -10,8 +10,30 @@ dots-player film.mkv                    # a video, from where it was left
 dots-player ~/Music                     # everything in a folder
 dots-player --shuffle ~/Music           # in another order each time
 dots-player --no-window --shuffle ~/Music   # background music, what Super+Shift+M runs
+dots-player --start 1:30 --sub Film.et.srt --fullscreen film.mkv
 dots-player                             # an empty window to drop files on
-dots-player --version
+dots-player --help                      # all options
+```
+
+| Option | Does |
+|---|---|
+| `--shuffle`, `--repeat one\|all\|off` | the order of the list |
+| `--start TIME`, `--no-resume`, `--paused` | where and how the first file begins; `--no-resume` counts for all |
+| `--speed X`, `--volume PERCENT`, `--mute` | for this time only |
+| `--fullscreen`, `--no-window` | how it is shown, or not |
+| `--sub FILE`, `--no-subs` | the subtitles to begin with |
+| `--sub-lang LANG`, `--audio-lang LANG` | the languages to prefer instead of English, such as `et,en` |
+
+`dots-player ctl` asks a player that already runs, for shortcuts and scripts. It is the one that plays, else the newest;
+`--music` and `--window` say which kind is meant.
+
+```bash
+dots-player ctl toggle                  # also play, pause, stop, next, previous, raise, quit
+dots-player ctl seek +30                # or -30, or a time: 1:30
+dots-player ctl volume -5               # or a percentage: 40
+dots-player ctl speed 1.5               # also repeat one|all|off, shuffle on|off, fullscreen on|off|toggle
+dots-player ctl open ~/Videos/film.mkv  # in the window that is open
+dots-player ctl status --json           # for scripts; exit status 1 when no player runs
 ```
 
 Its desktop entry (`dots-player.desktop`) puts it in the launcher. The window floats, centred, at the size of the
@@ -55,7 +77,7 @@ A video goes on where it was left, unless that was in its first 5 seconds or las
 window closes. A file that does not play is named and skipped; when nothing in the list plays, the window stays open and
 says why.
 
-English sound and subtitles are taken first. Subtitle files beside a video are found when their name starts with the
+English sound and subtitles are taken first, unless `--audio-lang` and `--sub-lang` say otherwise. Subtitle files beside a video are found when their name starts with the
 video's (`Film.srt`, `Film.et.ass`). HDR videos are shown in the screen's normal colours.
 
 ## Media keys
@@ -74,6 +96,8 @@ playing twice.
 | `video.rs`, `video.wgsl` | Draws the picture and the subtitles on the graphics chip |
 | `subtitles.rs`, `ass.rs`, `captions.rs`, `textpads.rs` | Subtitles, drawn by libass at the size of the window; SRT and WebVTT are turned into ASS first |
 | `session.rs`, `playlist.rs`, `store.rs` | What the player does with a command, the list, and what is kept in `~/.local/state/dots-player` |
+| `cli.rs`, `start.rs`, `languages.rs` | The command line, and what it asks of the start |
+| `ctl.rs`, `report.rs` | `dots-player ctl` |
 | `mpris.rs`, `art.rs` | The media interface and the covers it shows |
 | `app.rs`, `controls.rs`, `audioview.rs`, `actions.rs`, `fade.rs`, `placing.rs` | The window |
 | `filedrop.rs` | Files dropped on the window, which winit does not report on Wayland |
@@ -90,7 +114,7 @@ Subtitles that are pictures (Blu-ray, DVD) are not shown.
 ```bash
 cargo build --release --locked
 dbus-run-session -- cargo test --locked      # a bus of its own, so no real player is touched
-cargo build --features silent && tests/music.test.sh
+cargo build --features silent && tests/music.test.sh && tests/ctl.test.sh
 cargo clippy --locked --all-targets -- -D warnings
 install -Dm755 target/release/dots-player ~/.local/bin/dots-player
 ```

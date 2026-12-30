@@ -16,6 +16,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::events::{self, Event, PlayError, PlayState, Tags};
 use crate::frames::FrameSource;
+use crate::languages::Languages;
 use crate::spectrum::{Levels, Spectrum};
 use crate::subtitles::Subtitles;
 use crate::tracks::{SubtitleChoice, Tracks};
@@ -43,6 +44,7 @@ pub struct State {
     /// Set until the file shows its first frame at the place it should start.
     pub opening: Option<Opening>,
     pub speed: f64,
+    pub languages: Languages,
     pub has_video: bool,
     /// The place being jumped to, and the one asked for since.
     pub target: Option<Duration>,
@@ -107,6 +109,7 @@ impl Inner {
             *state = State {
                 wanted: PlayState::Playing,
                 speed: state.speed,
+                languages: state.languages.clone(),
                 path: path.to_owned(),
                 subtitle_files: subtitle_files.to_vec(),
                 ..State::default()

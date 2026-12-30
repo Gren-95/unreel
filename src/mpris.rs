@@ -308,6 +308,7 @@ impl Handle {
         metadata.set_artist(tags.artist.clone().map(|artist| [artist]));
         metadata.set_album(tags.album.clone());
         metadata.set_length(status.length.map(time));
+        metadata.set_url(glib::filename_to_uri(path, None).ok());
         metadata.set_art_url(self.art.url(path, tags.art.as_ref()));
         metadata
     }

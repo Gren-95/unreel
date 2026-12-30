@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 
 use gstreamer as gst;
 
-const AUDIO_LANGUAGES: &[&str] = &["en", "eng"];
-const SUBTITLE_LANGUAGES: &[&str] = &["en", "eng"];
+use crate::languages::{Languages, is_same};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Track {
@@ -32,15 +31,21 @@ pub enum SubtitleChoice {
     Automatic,
     Off,
     Track(usize),
+    /// Of the files beside the video.
+    File(usize),
 }
 
-/// The first track in a wanted language; `en-US` counts as `en`.
-pub fn preferred(tracks: &[Track], wanted: &[&str]) -> Option<usize> {
-    tracks.iter().position(|track| {
-        let language = track.language.as_deref().unwrap_or_default().to_lowercase();
-        let base = language.split(['-', '_']).next().unwrap_or_default();
-        wanted.contains(&base)
-    })
+/// The first track in the most wanted language there is.
+pub fn preferred<T: AsRef<str>>(tracks: &[Track], wanted: &[T]) -> Option<usize> {
+    let is_in = |track: &Track, wanted: &str| {
+        track
+            .language
+            .as_deref()
+            .is_some_and(|language| is_same(language, wanted))
+    };
+    wanted
+        .iter()
+        .find_map(|wanted| tracks.iter().position(|track| is_in(track, wanted.as_ref())))
 }
 
 fn label(title: Option<&str>, language: Option<&str>, index: usize) -> String {
@@ -124,26 +129,34 @@ impl Tracks {
 
     /// Turns on what the user picked, else the wanted language. Of the subtitles, a file beside the video comes first,
     /// unless it is in another language.
-    pub fn choose(&mut self, sound: Option<usize>, subtitle: SubtitleChoice, files: usize) {
+    pub fn choose(&mut self, sound: Option<usize>, subtitle: SubtitleChoice, files: usize, languages: &Languages) {
         let first = (!self.audio.is_empty()).then_some(0);
         self.sound = sound
             .filter(|index| *index < self.audio.len())
-            .or_else(|| preferred(&self.audio, AUDIO_LANGUAGES))
+            .or_else(|| preferred(&self.audio, &languages.sound))
             .or(first);
         self.subtitle = match subtitle {
             SubtitleChoice::Off => None,
             SubtitleChoice::Track(index) => Some(index).filter(|index| *index < self.subtitles.len()),
-            SubtitleChoice::Automatic => self.automatic_subtitle(files),
+            SubtitleChoice::File(index) => (index < files).then(|| self.embedded(files) + index),
+            SubtitleChoice::Automatic => self.automatic_subtitle(files, languages),
         };
     }
 
-    fn automatic_subtitle(&self, files: usize) -> Option<usize> {
+    fn automatic_subtitle(&self, files: usize, languages: &Languages) -> Option<usize> {
         let (embedded, beside) = self.subtitles.split_at(self.embedded(files));
         let in_file = |index: usize| embedded.len() + index;
-        preferred(beside, SUBTITLE_LANGUAGES)
-            .or_else(|| beside.iter().position(|track| track.language.is_none()))
+        let wanted = &languages.subtitles;
+        let unnamed = || beside.iter().position(|track| track.language.is_none()).map(in_file);
+        let named_first = languages
+            .are_subtitles_asked
+            .then(|| preferred(embedded, wanted))
+            .flatten();
+        preferred(beside, wanted)
             .map(in_file)
-            .or_else(|| preferred(embedded, SUBTITLE_LANGUAGES))
+            .or(named_first)
+            .or_else(unnamed)
+            .or_else(|| preferred(embedded, wanted))
             .or_else(|| (!beside.is_empty()).then(|| in_file(0)))
     }
 
@@ -208,7 +221,7 @@ mod tests {
                 subtitles: all.collect(),
                 ..Tracks::default()
             };
-            tracks.choose(None, SubtitleChoice::Automatic, beside.len());
+            tracks.choose(None, SubtitleChoice::Automatic, beside.len(), &Languages::default());
             tracks.subtitle
         };
         assert_eq!(shown(&[Some("en")], &[Some("de"), Some("en")]), Some(2));
@@ -216,6 +229,24 @@ mod tests {
         assert_eq!(shown(&[Some("de"), Some("en")], &[Some("de")]), Some(1));
         assert_eq!(shown(&[Some("de")], &[Some("et")]), Some(1));
         assert_eq!(shown(&[Some("de")], &[]), None);
+    }
+
+    #[test]
+    fn should_follow_the_languages_asked_for() {
+        let languages = Languages {
+            sound: vec!["fi".to_owned(), "et".to_owned()],
+            subtitles: vec!["et".to_owned()],
+            are_subtitles_asked: true,
+        };
+        let mut tracks = Tracks {
+            audio: vec![track(Some("en")), track(Some("est"))],
+            subtitles: vec![track(Some("en")), track(Some("et")), track(None)],
+            ..Tracks::default()
+        };
+        tracks.choose(None, SubtitleChoice::Automatic, 1, &languages);
+        assert_eq!((tracks.sound, tracks.subtitle), (Some(1), Some(1)));
+        tracks.choose(None, SubtitleChoice::File(0), 1, &languages);
+        assert_eq!(tracks.subtitle, Some(2));
     }
 
     #[test]

@@ -15,6 +15,7 @@ use crate::command::Direction;
 use crate::engine::{Inner, State, set_hardware_decoders};
 use crate::events::{Event, PlayError, PlayState, Tags};
 use crate::frames::FrameSource;
+use crate::languages::Languages;
 use crate::spectrum::{self, Levels, Spectrum};
 use crate::subtitles::Subtitles;
 use crate::textpads;
@@ -208,6 +209,11 @@ impl Pipeline {
         self.inner.seek(position);
     }
 
+    /// For the files opened from now on.
+    pub fn set_languages(&self, languages: Languages) {
+        self.inner.state().languages = languages;
+    }
+
     pub fn speed(&self) -> f64 {
         self.inner.state().speed
     }
@@ -255,6 +261,12 @@ impl Pipeline {
 
     pub fn has_video(&self) -> bool {
         self.inner.state().has_video
+    }
+
+    /// Shows one of the subtitle files the current file was opened with.
+    pub fn select_subtitle_file(&self, index: usize) {
+        let _ops = self.inner.ops();
+        self.inner.select_subtitle_file(index);
     }
 
     pub fn select_audio(&self, index: usize) {

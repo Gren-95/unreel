@@ -10,7 +10,7 @@ use dots_player::pipeline::{Pipeline, Sinks};
 use dots_player::playlist::Playlist;
 use dots_player::session::Session;
 use dots_player::store::{self, Mode, Store};
-use dots_player::{background, library, style};
+use dots_player::{background, ctl, library, style};
 
 fn playlist(options: &Options) -> Playlist {
     let mut files = library::expand(&options.paths);
@@ -28,8 +28,8 @@ fn playlist(options: &Options) -> Playlist {
     playlist
 }
 
-fn play(options: &Options) -> Result<(), String> {
-    let playlist = playlist(options);
+fn play(options: Options) -> Result<(), String> {
+    let playlist = playlist(&options);
     if playlist.items().is_empty() && !options.paths.is_empty() {
         return Err("there is nothing to play in there".to_owned());
     }
@@ -39,11 +39,11 @@ fn play(options: &Options) -> Result<(), String> {
         false => Sinks::Window,
     };
     if options.no_window {
-        return background::run(playlist, sinks);
+        return background::run(playlist, sinks, options.start);
     }
     let (pipeline, events) = Pipeline::new(sinks).map_err(|error| error.to_string())?;
     let store = Store::open(store::default_dir());
-    let session = Session::new(pipeline, playlist, store, Mode::Window);
+    let session = Session::start(pipeline, playlist, store, Mode::Window, options.start);
     let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     // iced asks for a function it could call again, but calls it once.
     let app = RefCell::new(Some(App::new(session, events, home)));
@@ -66,7 +66,12 @@ fn main() -> ExitCode {
             println!("dots-player {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
-        Ok(Cli::Play(options)) => play(&options),
+        Ok(Cli::Help) => {
+            println!("{}\n\n{}", cli::USAGE, cli::HELP);
+            return ExitCode::SUCCESS;
+        }
+        Ok(Cli::Control(request)) => ctl::run(&request),
+        Ok(Cli::Play(options)) => play(*options),
         Err(error) => {
             eprintln!("dots-player: {error}\n{}", cli::USAGE);
             return ExitCode::from(2);

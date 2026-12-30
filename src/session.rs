@@ -8,6 +8,7 @@ use crate::events::{Event, PlayError, PlayState, Tags};
 use crate::library;
 use crate::pipeline::{MAX_SPEED, MIN_SPEED, Pipeline};
 use crate::playlist::{Playlist, Repeat};
+use crate::start::Start;
 use crate::store::{Mode, Store};
 use crate::timetext::time_text;
 use crate::tracks::{Track, Tracks};
@@ -67,6 +68,8 @@ pub struct Session {
     /// The subtitle to come back to after hiding.
     hidden_subtitle: Option<usize>,
     last_save: Instant,
+    /// What the command line asked for; what is meant for the first file is taken out of it.
+    start: Start,
 }
 
 fn message(text: impl Into<String>) -> Vec<Effect> {
@@ -93,8 +96,17 @@ fn failure_text(path: &Path, error: &PlayError) -> String {
 impl Session {
     /// Starts playing the first file of the list, if there is one.
     pub fn new(pipeline: Pipeline, playlist: Playlist, store: Store, mode: Mode) -> Self {
-        let volume = store.volume(mode);
+        Self::start(pipeline, playlist, store, mode, Start::default())
+    }
+
+    /// As `new`, the way the command line asks. A volume from there is not kept for the next time.
+    pub fn start(pipeline: Pipeline, mut playlist: Playlist, store: Store, mode: Mode, start: Start) -> Self {
+        let volume = start.volume.unwrap_or_else(|| store.volume(mode));
         pipeline.set_volume(volume);
+        pipeline.set_muted(start.is_muted);
+        pipeline.set_languages(start.languages.clone());
+        playlist.repeat = start.repeat;
+        let (speed, is_paused) = (start.speed, start.is_paused);
         let mut session = Self {
             pipeline,
             playlist,
@@ -102,8 +114,8 @@ impl Session {
             mode,
             volume,
             is_volume_changed: false,
-            is_muted: false,
-            is_fullscreen: false,
+            is_muted: start.is_muted,
+            is_fullscreen: start.is_fullscreen,
             is_ready: false,
             length: None,
             failures: 0,
@@ -111,8 +123,15 @@ impl Session {
             subtitle_delay: 0.0,
             hidden_subtitle: None,
             last_save: Instant::now(),
+            start,
         };
         session.open_current(true);
+        if let Some(speed) = speed {
+            session.set_speed(speed);
+        }
+        if is_paused {
+            session.pipeline.pause();
+        }
         session
     }
 
@@ -168,8 +187,19 @@ impl Session {
         self.hidden_subtitle = None;
         self.pipeline.set_subtitle_delay(0.0);
         let Some(path) = self.playlist.current() else { return };
-        let start = self.store.resume(path).filter(|_| resumes).unwrap_or_default();
-        self.pipeline.open(path, &library::subtitles_for(path), start);
+        let resumes = resumes && !self.start.is_fresh;
+        let place = self.start.position.take();
+        let place = place.or_else(|| self.store.resume(path).filter(|_| resumes));
+        let mut subtitles = library::subtitles_for(path);
+        let asked = self.start.subtitles.take();
+        let has_asked = asked.is_some();
+        subtitles.splice(0..0, asked);
+        self.pipeline.open(path, &subtitles, place.unwrap_or_default());
+        if has_asked {
+            self.pipeline.select_subtitle_file(0);
+        } else if self.start.has_no_subtitles {
+            self.pipeline.select_subtitle(None);
+        }
         self.queue_next();
     }
 

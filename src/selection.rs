@@ -22,7 +22,12 @@ impl Inner {
     pub fn wants_stream(&self, collection: &gst::StreamCollection, stream: &gst::Stream) -> bool {
         let state = self.state();
         let mut tracks = Tracks::read(collection, &state.path, &state.subtitle_files);
-        tracks.choose(state.sound_choice, state.subtitle_choice, state.subtitle_files.len());
+        tracks.choose(
+            state.sound_choice,
+            state.subtitle_choice,
+            state.subtitle_files.len(),
+            &state.languages,
+        );
         let id = stream.stream_id().unwrap_or_default();
         tracks.stream_ids(collection).iter().any(|wanted| *wanted == *id)
     }
@@ -32,7 +37,12 @@ impl Inner {
         {
             let mut state = self.state();
             let mut tracks = Tracks::read(&collection, &state.path, &state.subtitle_files);
-            tracks.choose(state.sound_choice, state.subtitle_choice, state.subtitle_files.len());
+            tracks.choose(
+                state.sound_choice,
+                state.subtitle_choice,
+                state.subtitle_files.len(),
+                &state.languages,
+            );
             // What `wants_stream` said yes to.
             state.playing_streams = tracks.stream_ids(&collection);
             state.tracks = tracks;
@@ -49,7 +59,12 @@ impl Inner {
                 return;
             };
             let mut tracks = Tracks::read(&collection, &state.path, &state.subtitle_files);
-            tracks.choose(state.sound_choice, state.subtitle_choice, state.subtitle_files.len());
+            tracks.choose(
+                state.sound_choice,
+                state.subtitle_choice,
+                state.subtitle_files.len(),
+                &state.languages,
+            );
             let is_changed = tracks != state.tracks;
             state.tracks = tracks;
             is_changed
@@ -57,6 +72,11 @@ impl Inner {
         if is_changed {
             self.apply_choices();
         }
+    }
+
+    pub fn select_subtitle_file(&self, index: usize) {
+        self.state().subtitle_choice = SubtitleChoice::File(index);
+        self.apply_choices();
     }
 
     pub fn select_audio(&self, index: usize) {
@@ -77,7 +97,8 @@ impl Inner {
                 return;
             };
             let (sound, subtitle, files) = (state.sound_choice, state.subtitle_choice, state.subtitle_files.len());
-            state.tracks.choose(sound, subtitle, files);
+            let languages = state.languages.clone();
+            state.tracks.choose(sound, subtitle, files, &languages);
             let tracks = state.tracks.clone();
             let shown = match tracks.subtitle {
                 None => Shown::Nothing,
