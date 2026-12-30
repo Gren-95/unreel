@@ -2,7 +2,10 @@
 
 pub mod cli;
 pub mod command;
+pub mod events;
+pub mod frames;
 pub mod keys;
 pub mod library;
+pub mod pipeline;
 pub mod playlist;
 pub mod store;

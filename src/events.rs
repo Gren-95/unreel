@@ -1,0 +1,114 @@
+//! What the pipeline reports, and how GStreamer's messages turn into it.
+
+use std::fmt;
+use std::time::Duration;
+
+use gstreamer as gst;
+use gstreamer::glib;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PlayState {
+    Playing,
+    Paused,
+    #[default]
+    Stopped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Tags {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    /// The cover, as the picture file in the media file.
+    pub art: Option<Vec<u8>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlayError {
+    Missing,
+    /// The format there is no decoder for.
+    NoDecoder(String),
+    Unreadable(String),
+}
+
+impl fmt::Display for PlayError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PlayError::Missing => f.write_str("file not found"),
+            PlayError::NoDecoder(format) => write!(f, "no decoder for {format}"),
+            PlayError::Unreadable(why) => f.write_str(why),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Event {
+    /// The file is open and its first frame is there.
+    Ready {
+        has_video: bool,
+        length: Option<Duration>,
+    },
+    /// A new frame can be taken.
+    Frame,
+    Tags(Tags),
+    /// Part of the file (its sound or its picture) has a format there is no decoder for; the rest plays.
+    PartMissing(String),
+    /// The queued file has started by itself.
+    Advanced,
+    End,
+    Failed(PlayError),
+}
+
+impl Tags {
+    /// Takes over what `list` has.
+    pub fn merge(&mut self, list: &gst::TagListRef) {
+        let text = |value: &str| Some(value.trim().to_owned()).filter(|value| !value.is_empty());
+        if let Some(title) = list.get::<gst::tags::Title>() {
+            self.title = text(title.get());
+        }
+        if let Some(artist) = list.get::<gst::tags::Artist>() {
+            self.artist = text(artist.get());
+        }
+        if let Some(album) = list.get::<gst::tags::Album>() {
+            self.album = text(album.get());
+        }
+        if let Some(art) = cover(list) {
+            self.art = Some(art);
+        }
+    }
+}
+
+/// The front cover, else the first picture.
+fn cover(list: &gst::TagListRef) -> Option<Vec<u8>> {
+    let images: Vec<gst::Sample> = list.iter_tag::<gst::tags::Image>().map(|image| image.get()).collect();
+    let is_front = |sample: &&gst::Sample| {
+        sample
+            .info()
+            .and_then(|info| info.value("image-type").ok())
+            .and_then(|kind| glib::EnumValue::from_value(kind))
+            .is_some_and(|(_, kind)| kind.nick() == "front-cover")
+    };
+    let sample = images.iter().find(is_front).or_else(|| images.first())?;
+    Some(sample.buffer()?.map_readable().ok()?.to_vec())
+}
+
+/// Why a file failed. `missing` is the format GStreamer said it has no decoder for, if it did.
+pub fn play_error(error: &glib::Error, missing: Option<String>) -> PlayError {
+    if let Some(format) = missing {
+        return PlayError::NoDecoder(format);
+    }
+    if error.matches(gst::ResourceError::NotFound) {
+        return PlayError::Missing;
+    }
+    PlayError::Unreadable(error.message().to_owned())
+}
+
+/// The format named by a "missing-plugin" message.
+pub fn missing_format(message: &gst::message::Element) -> Option<String> {
+    let structure = message.structure()?;
+    (structure.name() == "missing-plugin").then(|| {
+        structure
+            .get::<String>("name")
+            .unwrap_or_else(|_| "an unknown format".to_owned())
+    })
+}
