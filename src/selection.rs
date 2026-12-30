@@ -128,7 +128,7 @@ impl Inner {
         }
         if !ids.is_empty() {
             let ids = ids.iter().map(String::as_str);
-            self.playbin.send_event(gst::event::SelectStreams::new(ids));
+            self.playbin().send_event(gst::event::SelectStreams::new(ids));
         }
         self.send(Event::Tracks(tracks));
     }

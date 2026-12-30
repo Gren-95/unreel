@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use gstreamer as gst;
@@ -17,6 +17,8 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::events::{self, Event, PlayError, PlayState, Tags};
 use crate::frames::FrameSource;
 use crate::languages::Languages;
+use crate::pipeline::Sinks;
+use crate::playbin::Playbin;
 use crate::spectrum::{Levels, Spectrum};
 use crate::subtitles::Subtitles;
 use crate::tracks::{SubtitleChoice, Tracks};
@@ -76,14 +78,14 @@ pub struct Opening {
 
 #[derive(Debug)]
 pub struct Inner {
-    pub playbin: gst::Pipeline,
+    pub me: Weak<Inner>,
+    pub sinks: Sinks,
+    pub playbin: Mutex<Playbin>,
     pub events: UnboundedSender<Event>,
     pub ops: Mutex<()>,
     pub state: Mutex<State>,
     pub frames: FrameSource,
     pub subtitles: Subtitles,
-    /// Measures the sound for the bars on the music page.
-    pub meter: Option<gst::Element>,
     pub levels: Levels,
     pub is_closing: AtomicBool,
 }
@@ -112,6 +114,7 @@ impl Inner {
                 languages: state.languages.clone(),
                 path: path.to_owned(),
                 subtitle_files: subtitle_files.to_vec(),
+                waiting_since: state.waiting_since,
                 ..State::default()
             };
         }
@@ -122,7 +125,11 @@ impl Inner {
     /// Opens the file of the state (again), at `start`.
     pub fn start(&self, start: Duration) {
         // Also empties the bus of what the file before still had to say.
-        let _ = self.playbin.set_state(gst::State::Null);
+        let _ = self.playbin().set_state(gst::State::Null);
+        let is_unfinished = self.state().waiting_since.is_some();
+        if is_unfinished && let Err(error) = self.renew_playbin() {
+            return self.fail(error);
+        }
         let (path, is_software_only) = {
             let mut state = self.state();
             state.opening = Some(Opening {
@@ -142,17 +149,21 @@ impl Inner {
             (state.path.clone(), state.is_software_only)
         };
         if !path.is_file() {
-            {
-                let mut state = self.state();
-                state.opening = None;
-                state.path = PathBuf::new();
-            }
-            return self.send(Event::Failed(PlayError::Missing));
+            return self.fail(PlayError::Missing);
         }
         set_hardware_decoders(!is_software_only);
-        self.playbin.set_property("uri", uri(&path));
+        self.playbin().set_property("uri", uri(&path));
         // A failure is also reported on the bus.
-        let _ = self.playbin.set_state(gst::State::Paused);
+        let _ = self.playbin().set_state(gst::State::Paused);
+    }
+
+    fn fail(&self, error: PlayError) {
+        {
+            let mut state = self.state();
+            state.opening = None;
+            state.path = PathBuf::new();
+        }
+        self.send(Event::Failed(error));
     }
 
     pub fn want(&self, wanted: PlayState) {
@@ -172,7 +183,7 @@ impl Inner {
             PlayState::Playing => gst::State::Playing,
             PlayState::Paused | PlayState::Stopped => gst::State::Paused,
         };
-        let _ = self.playbin.set_state(wanted);
+        let _ = self.playbin().set_state(wanted);
     }
 
     /// Jumps to `position`. While a jump is still under way only the newest request waits, so holding a key or dragging
@@ -207,7 +218,7 @@ impl Inner {
             state.has_ended = false;
             state.speed
         };
-        let jumped = self.playbin.seek(
+        let jumped = self.playbin().seek(
             speed,
             gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
             gst::SeekType::Set,
@@ -230,14 +241,14 @@ impl Inner {
         if let Some(target) = state.next_target.or(state.target) {
             return target;
         }
-        if let Some(position) = self.playbin.query_position::<gst::ClockTime>() {
+        if let Some(position) = self.playbin().query_position::<gst::ClockTime>() {
             state.last_position = position.into();
         }
         state.last_position
     }
 
     pub fn length(&self) -> Option<Duration> {
-        self.playbin
+        self.playbin()
             .query_duration::<gst::ClockTime>()
             .filter(|length| !length.is_zero())
             .map(Duration::from)
@@ -257,13 +268,13 @@ impl Inner {
         let Some(uri) = uri else { return };
         state.switching = Some((path, Tags::default()));
         drop(state);
-        self.playbin.set_property("uri", uri);
+        self.playbin().set_property("uri", uri);
     }
 
-    pub fn on_message(&self, message: &gst::Message) {
+    pub fn on_message(&self, from: &gst::Pipeline, message: &gst::Message) {
         use gst::MessageView;
         let _ops = self.ops();
-        if self.state().path.as_os_str().is_empty() {
+        if self.state().path.as_os_str().is_empty() || *from != self.playbin() {
             return;
         }
         match message.view() {
@@ -286,7 +297,7 @@ impl Inner {
                 }
             }
             MessageView::ClockLost(_) => {
-                let _ = self.playbin.set_state(gst::State::Paused);
+                let _ = self.playbin().set_state(gst::State::Paused);
                 self.apply_wanted();
             }
             MessageView::Eos(_) => {
@@ -319,7 +330,7 @@ impl Inner {
             let (has_video, missing) = (state.has_video, state.missing.take());
             drop(state);
             self.refresh_tracks();
-            if let Some(meter) = &self.meter {
+            if let Some(meter) = self.meter() {
                 meter.set_property("post-messages", !has_video);
             }
             if let Some(format) = missing {
@@ -408,7 +419,7 @@ impl Inner {
         state.next_target = None;
         state.path = PathBuf::new();
         drop(state);
-        let _ = self.playbin.set_state(gst::State::Null);
+        let _ = self.playbin().set_state(gst::State::Null);
         self.send(Event::Failed(events::play_error(&error.error(), missing)));
     }
 }
