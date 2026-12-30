@@ -9,7 +9,7 @@ use iced::keyboard::{Key, Modifiers};
 use iced::widget::operation::{self, AbsoluteOffset};
 use iced::widget::{button, column, container, image, mouse_area, opaque, stack, text};
 use iced::{Element, Fill, Subscription, Task, Theme, keyboard, mouse, window};
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::actions::{self, Action, Control, Menu};
 use crate::audioview::{self, Scrolled};
@@ -19,7 +19,7 @@ use crate::events::{Event, PlayState};
 use crate::fade::Fade;
 use crate::frame::Frame;
 use crate::session::{Effect, Session, Status, file_name};
-use crate::{filedrop, keys, library, placing, style, video};
+use crate::{art, filedrop, keys, library, mpris, placing, screenshot, style, video};
 
 /// A second click this soon makes a double click; only then is a single one sure to be single.
 const DOUBLE_CLICK: Duration = Duration::from_millis(250);
@@ -28,6 +28,8 @@ const TICK: Duration = Duration::from_millis(250);
 const SAVE_TICK: Duration = Duration::from_secs(10);
 /// The window opens when the size of the video is known, or after this long.
 const LATEST_OPENING: Duration = Duration::from_millis(1500);
+/// The settings store of the shell, in the home folder.
+const SETTINGS: &str = ".config/quickshell/settings";
 const WHEEL_STEP: f64 = 0.02;
 /// Dots of touchpad scrolling that make one step of a wheel.
 const DOTS_PER_STEP: f32 = 30.0;
@@ -36,6 +38,9 @@ const DOTS_PER_STEP: f32 = 30.0;
 pub enum Message {
     Player(Event),
     Act(Action),
+    /// From the media interface.
+    Command(Command),
+    ScreenshotDone(Result<String, String>),
     /// A line of the open menu was picked.
     Choose(Command),
     Key(Key, Modifiers),
@@ -73,8 +78,9 @@ pub struct App {
     status: Status,
     page: Page,
     frame: Option<Arc<Frame>>,
-    /// The cover, and the bytes it was made from.
-    art: Option<(Vec<u8>, image::Handle)>,
+    cover: Option<image::Handle>,
+    /// The file and its embedded cover that `cover` was made from.
+    cover_of: (Option<PathBuf>, Option<Arc<Vec<u8>>>),
     window: Option<window::Id>,
     size: iced::Size,
     fade: Fade,
@@ -89,6 +95,8 @@ pub struct App {
     theme: Theme,
     now: Instant,
     drops: Option<filedrop::Listener>,
+    media: Option<mpris::Handle>,
+    home: PathBuf,
 }
 
 fn receive<T: Send + 'static>(items: UnboundedReceiver<T>, message: fn(T) -> Message) -> Task<Message> {
@@ -106,6 +114,18 @@ async fn after(time: Duration, message: Message) -> Message {
     message
 }
 
+/// Brings the window to the front. Wayland lets no program do that for itself, so Hyprland is asked.
+async fn raise() {
+    let window = format!("hl.dsp.focus({{ window = \"pid:{}\" }})", std::process::id());
+    let asked = tokio::process::Command::new("hyprctl")
+        .args(["dispatch", &window])
+        .output()
+        .await;
+    if let Err(error) = asked {
+        eprintln!("dots-player: could not ask Hyprland for the focus: {error}");
+    }
+}
+
 /// The files picked in zenity's chooser; none when it was cancelled.
 async fn pick_files() -> Result<Vec<PathBuf>, String> {
     let output = tokio::process::Command::new("zenity")
@@ -117,7 +137,12 @@ async fn pick_files() -> Result<Vec<PathBuf>, String> {
 }
 
 impl App {
-    pub fn new(session: Session, events: UnboundedReceiver<Event>, accent: iced::Color) -> (Self, Task<Message>) {
+    pub fn new(session: Session, events: UnboundedReceiver<Event>, home: PathBuf) -> (Self, Task<Message>) {
+        let (sender, commands) = unbounded_channel();
+        let media = mpris::serve(&mpris::window_name(std::process::id()), sender)
+            .inspect_err(|error| eprintln!("dots-player: {error}"))
+            .ok();
+        let accent = style::accent_from(&home.join(SETTINGS));
         let now = Instant::now();
         let status = session.status();
         let first = if status.path.is_some() {
@@ -130,7 +155,8 @@ impl App {
             status,
             page: Page::Empty,
             frame: None,
-            art: None,
+            cover: None,
+            cover_of: (None, None),
             window: None,
             size: iced::Size::ZERO,
             fade: Fade::new(now),
@@ -144,8 +170,17 @@ impl App {
             theme: style::theme(accent),
             now,
             drops: None,
+            media,
+            home,
         };
-        (app, Task::batch([first, receive(events, Message::Player)]))
+        (
+            app,
+            Task::batch([
+                first,
+                receive(events, Message::Player),
+                receive(commands, Message::Command),
+            ]),
+        )
     }
 
     pub fn title(&self, _: window::Id) -> String {
@@ -179,6 +214,9 @@ impl App {
         match message {
             Message::Player(Event::Frame) => return self.show_frame(),
             Message::Player(event) => return self.on_event(event),
+            Message::Command(command) => return self.command(command),
+            Message::ScreenshotDone(Ok(name)) => self.say(format!("Saved {name}")),
+            Message::ScreenshotDone(Err(text)) => self.say(text),
             Message::Act(action) => return self.act(action),
             Message::Choose(command) => {
                 self.menu = None;
@@ -215,12 +253,7 @@ impl App {
     /// Brings what is drawn up to date with the session.
     fn refresh(&mut self) {
         self.status = self.session.status();
-        let art = &self.status.tags.art;
-        if self.art.as_ref().map(|(bytes, _)| bytes) != art.as_ref() {
-            self.art = art
-                .as_ref()
-                .map(|bytes| (bytes.clone(), image::Handle::from_bytes(bytes.clone())));
-        }
+        self.refresh_cover();
         if self.message.as_ref().is_some_and(|(_, until)| self.now >= *until) {
             self.message = None;
         }
@@ -232,6 +265,22 @@ impl App {
         let is_playing = self.status.state == PlayState::Playing;
         let is_held = !is_playing || self.menu.is_some() || self.focus.is_some() || self.page != Page::Video;
         self.fade.hold(is_held, self.now);
+        if let Some(media) = &mut self.media {
+            media.update(&self.status);
+        }
+    }
+
+    fn refresh_cover(&mut self) {
+        let of = (self.status.path.clone(), self.status.tags.art.clone());
+        if of == self.cover_of {
+            return;
+        }
+        self.cover = match (&of.1, &of.0) {
+            (Some(bytes), _) => Some(image::Handle::from_bytes(bytes.to_vec())),
+            (None, Some(path)) => art::beside(path).map(image::Handle::from_path),
+            (None, None) => None,
+        };
+        self.cover_of = of;
     }
 
     fn say(&mut self, text: String) {
@@ -312,17 +361,40 @@ impl App {
         match effect {
             Effect::Close => {
                 self.drops = None;
+                self.media = None;
                 iced::exit()
             }
             Effect::Fullscreen(true) => on_window(|id| window::set_mode(id, window::Mode::Fullscreen)),
             Effect::Fullscreen(false) => on_window(|id| window::set_mode(id, window::Mode::Windowed)),
-            Effect::Raise => on_window(window::gain_focus),
+            Effect::Raise => Task::perform(raise(), |()| Message::Redraw),
             Effect::Message(text) => {
                 self.say(text);
                 Task::none()
             }
-            Effect::Screenshot => Task::none(),
+            Effect::Screenshot => self.screenshot(),
         }
+    }
+
+    /// Saves the picture that is shown, on another thread as a large one takes a while.
+    fn screenshot(&mut self) -> Task<Message> {
+        let (Page::Video, Some(frame), Some(path)) = (self.page, self.frame.clone(), self.status.path.clone()) else {
+            self.say("There is no picture to save.".to_owned());
+            return Task::none();
+        };
+        let subtitles = self.session.pipeline().subtitles();
+        let dir = screenshot::folder(&self.home.join(SETTINGS), &self.home);
+        let save = move || {
+            let png = screenshot::png(&frame, &subtitles)?;
+            screenshot::save(&png, &dir, &path, frame.time())
+        };
+        Task::perform(
+            async {
+                tokio::task::spawn_blocking(save)
+                    .await
+                    .map_err(|error| error.to_string())?
+            },
+            Message::ScreenshotDone,
+        )
     }
 
     fn act(&mut self, action: Action) -> Task<Message> {
@@ -498,9 +570,14 @@ impl App {
     }
 
     fn music(&self, (width, height): (f32, f32), look: Look) -> Element<'_, Message> {
-        let art = self.art.as_ref().map(|(_, handle)| handle);
         let list = (self.session.items(), self.session.current_index());
-        let page = audioview::view(&self.status, art, list, self.list, (width, height - BAR_HEIGHT));
+        let page = audioview::view(
+            &self.status,
+            self.cover.as_ref(),
+            list,
+            self.list,
+            (width, height - BAR_HEIGHT),
+        );
         let page = mouse_area(container(page).height(Fill)).on_press(Message::MousePressed);
         container(column![page, controls::bar(&self.status, look)])
             .style(style::page)

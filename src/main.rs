@@ -10,10 +10,14 @@ use dots_player::pipeline::{Pipeline, Sinks};
 use dots_player::playlist::Playlist;
 use dots_player::session::Session;
 use dots_player::store::{self, Mode, Store};
-use dots_player::{library, style};
+use dots_player::{background, library, style};
 
 fn playlist(options: &Options) -> Playlist {
-    let mut playlist = Playlist::new(library::expand(&options.paths));
+    let mut files = library::expand(&options.paths);
+    if options.no_window {
+        files.retain(|path| library::is_audio(path));
+    }
+    let mut playlist = Playlist::new(files);
     if options.shuffle {
         let seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -29,18 +33,20 @@ fn play(options: &Options) -> Result<(), String> {
     if playlist.items().is_empty() && !options.paths.is_empty() {
         return Err("there is nothing to play in there".to_owned());
     }
-    let sinks = if cfg!(feature = "silent") {
-        Sinks::Test
-    } else {
-        Sinks::Window
+    let sinks = match options.no_window {
+        _ if cfg!(feature = "silent") => Sinks::Test,
+        true => Sinks::AudioOnly,
+        false => Sinks::Window,
     };
+    if options.no_window {
+        return background::run(playlist, sinks);
+    }
     let (pipeline, events) = Pipeline::new(sinks).map_err(|error| error.to_string())?;
     let store = Store::open(store::default_dir());
     let session = Session::new(pipeline, playlist, store, Mode::Window);
-    let home = std::env::var_os("HOME").unwrap_or_default();
-    let accent = style::accent_from(&std::path::Path::new(&home).join(".config/quickshell/settings"));
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     // iced asks for a function it could call again, but calls it once.
-    let app = RefCell::new(Some(App::new(session, events, accent)));
+    let app = RefCell::new(Some(App::new(session, events, home)));
     iced::daemon(
         move || app.borrow_mut().take().expect("only started once"),
         App::update,

@@ -2,8 +2,10 @@
 
 pub mod actions;
 pub mod app;
+pub mod art;
 pub mod ass;
 pub mod audioview;
+pub mod background;
 pub mod captions;
 pub mod cli;
 pub mod color;
@@ -17,9 +19,11 @@ pub mod frame;
 pub mod frames;
 pub mod keys;
 pub mod library;
+pub mod mpris;
 pub mod pipeline;
 pub mod placing;
 pub mod playlist;
+pub mod screenshot;
 pub mod selection;
 pub mod session;
 pub mod store;

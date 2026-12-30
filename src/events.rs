@@ -1,6 +1,7 @@
 //! What the pipeline reports, and how GStreamer's messages turn into it.
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gstreamer as gst;
@@ -22,7 +23,7 @@ pub struct Tags {
     pub artist: Option<String>,
     pub album: Option<String>,
     /// The cover, as the picture file in the media file.
-    pub art: Option<Vec<u8>>,
+    pub art: Option<Arc<Vec<u8>>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,7 +83,7 @@ impl Tags {
 }
 
 /// The front cover, else the first picture.
-fn cover(list: &gst::TagListRef) -> Option<Vec<u8>> {
+fn cover(list: &gst::TagListRef) -> Option<Arc<Vec<u8>>> {
     let images: Vec<gst::Sample> = list.iter_tag::<gst::tags::Image>().map(|image| image.get()).collect();
     let is_front = |sample: &&gst::Sample| {
         sample
@@ -92,7 +93,7 @@ fn cover(list: &gst::TagListRef) -> Option<Vec<u8>> {
             .is_some_and(|(_, kind)| kind.nick() == "front-cover")
     };
     let sample = images.iter().find(is_front).or_else(|| images.first())?;
-    Some(sample.buffer()?.map_readable().ok()?.to_vec())
+    Some(Arc::new(sample.buffer()?.map_readable().ok()?.to_vec()))
 }
 
 /// The fonts a video file brings for its subtitles.

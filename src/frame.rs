@@ -190,13 +190,14 @@ impl Frame {
     }
 }
 
+/// Frames for the tests of other modules too.
 #[cfg(test)]
-mod tests {
+pub mod testing {
     use super::*;
     use crate::frames::FrameSource;
 
     /// The first frame that comes out of the sink for a source.
-    fn frame(source: &str) -> Frame {
+    pub fn frame(source: &str) -> Frame {
         gst::init().unwrap();
         let frames = FrameSource::default();
         let sink = frames.sink(|| {}).unwrap();
@@ -210,6 +211,12 @@ mod tests {
         pipeline.set_state(gst::State::Null).unwrap();
         Frame::new(shot).unwrap()
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testing::frame;
+    use super::*;
 
     fn assert_color(frame: &Frame, x: f32, y: f32, expected: [f32; 3]) {
         let actual = frame.color_at(x, y);
