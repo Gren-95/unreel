@@ -322,3 +322,76 @@ fn should_do_nothing_harmful_when_empty() {
     assert_eq!(run.apply(Command::LeaveFullscreen), [Effect::Fullscreen(false)]);
     assert_eq!(run.apply(Command::LeaveFullscreen), []);
 }
+
+#[test]
+fn should_keep_the_speed_from_song_to_song() {
+    let dir = Scratch::new("songspeed");
+    let songs = ["a.flac", "b.flac"].map(|name| clips::audio(&dir.0, name, 4));
+    let mut run = Run::new(&dir, &[&songs[0], &songs[1]]);
+    run.apply(Command::SetSpeed(2.0));
+    run.plays(&songs[1]);
+    let start = Instant::now();
+    run.until("closing", Run::has_closed);
+    assert_near(start.elapsed(), 2.0, 0.6);
+}
+
+#[test]
+fn should_change_the_speed_just_before_the_next_song() {
+    let dir = Scratch::new("latespeed");
+    let songs = ["a.flac", "b.flac"].map(|name| clips::audio(&dir.0, name, 4));
+    let mut run = Run::new(&dir, &[&songs[0], &songs[1]]);
+    run.plays(&songs[0]);
+    run.reaches(Duration::from_millis(3300), |_| false);
+    run.apply(Command::SetSpeed(2.0));
+    run.plays(&songs[1]);
+    let start = Instant::now();
+    run.until("closing", Run::has_closed);
+    assert_near(start.elapsed(), 2.0, 0.6);
+}
+
+#[test]
+fn should_jump_back_in_the_same_song_near_its_end() {
+    let dir = Scratch::new("songback");
+    let songs = ["a.flac", "b.flac"].map(|name| clips::audio(&dir.0, name, 4));
+    let mut run = Run::new(&dir, &[&songs[0], &songs[1]]);
+    run.plays(&songs[0]);
+    run.reaches(Duration::from_millis(3300), |_| false);
+    run.apply(Command::SeekTo(Duration::from_secs(1)));
+    run.reaches(Duration::from_millis(700), |_| false);
+    let status = run.session.status();
+    assert_eq!(status.path.as_ref(), Some(&songs[0]));
+    assert_near(status.position, 1.7, 0.4);
+    run.plays(&songs[1]);
+}
+
+#[test]
+fn should_play_a_song_to_its_end_when_the_next_one_is_broken() {
+    let dir = Scratch::new("brokennext");
+    let song = clips::audio(&dir.0, "a.flac", 4);
+    let broken = dir.0.join("b.mp3");
+    std::fs::rename(clips::corrupt(&dir.0), &broken).unwrap();
+    let mut run = Run::new(&dir, &[&song, &broken]);
+    run.plays(&song);
+    let start = Instant::now();
+    run.until("the message", |run| run.has_said("Could not play b.mp3"));
+    assert!(start.elapsed() > Duration::from_millis(3500), "{:?}", start.elapsed());
+}
+
+#[test]
+// GStreamer estimates it from the size of the file.
+fn should_learn_a_length_that_comes_late() {
+    let dir = Scratch::new("latelength");
+    let song = clips::make(
+        "audiotestsrc num-buffers=1300 ! audio/x-raw,rate=44100,channels=1 ! audioconvert ! lamemp3enc ! filesink name=out",
+        &dir.0.join("a.mp3"),
+    );
+    let mut run = Run::new(&dir, &[&song]);
+    assert!(
+        run.reaches(Duration::from_secs(3), |run| {
+            let length = run.session.status().length;
+            length.is_some_and(|length| (length.as_secs_f64() - 30.2).abs() < 2.5)
+        }),
+        "{:?}",
+        run.session.status().length
+    );
+}

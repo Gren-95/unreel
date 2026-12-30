@@ -59,6 +59,12 @@ pub struct State {
     pub is_software_only: bool,
 }
 
+impl State {
+    fn is_speed_changed(&self) -> bool {
+        (self.speed - 1.0).abs() > f64::EPSILON
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Opening {
     pub start: Duration,
@@ -123,6 +129,9 @@ impl Inner {
             state.next_target = None;
             state.missing = None;
             state.playing_streams.clear();
+            if let Some((next, _)) = state.switching.take() {
+                state.queued = Some(next);
+            }
             (state.path.clone(), state.is_software_only)
         };
         if !path.is_file() {
@@ -181,6 +190,10 @@ impl Inner {
     }
 
     pub fn jump(&self, position: Duration) {
+        // Once the next song is handed over, a jump would land in that one.
+        if self.state().switching.is_some() {
+            return self.start(position);
+        }
         let speed = {
             let mut state = self.state();
             state.waiting_since = Some(Instant::now());
@@ -226,6 +239,10 @@ impl Inner {
     /// Called from a decoder thread shortly before the file ends.
     pub fn hand_over_queued(&self) {
         let mut state = self.state();
+        // GStreamer would play the next song at normal speed.
+        if state.is_speed_changed() {
+            return;
+        }
         let Some(path) = state.queued.take() else { return };
         let uri = std::path::absolute(&path)
             .ok()
@@ -253,6 +270,11 @@ impl Inner {
                     self.state().missing = Some(format);
                 }
             }
+            MessageView::DurationChanged(_) if self.state().switching.is_none() => {
+                if let Some(length) = self.length() {
+                    self.send(Event::Length(length));
+                }
+            }
             MessageView::ClockLost(_) => {
                 let _ = self.playbin.set_state(gst::State::Paused);
                 self.apply_wanted();
@@ -274,11 +296,10 @@ impl Inner {
 
     /// The pipeline has a frame ready: after opening, or after a jump.
     fn on_settled(&self) {
-        let speed_is_changed = |state: &State| (state.speed - 1.0).abs() > f64::EPSILON;
         let mut state = self.state();
         state.waiting_since = None;
         if let Some(mut opening) = state.opening {
-            if !opening.has_jumped && (!opening.start.is_zero() || speed_is_changed(&state)) {
+            if !opening.has_jumped && (!opening.start.is_zero() || state.is_speed_changed()) {
                 opening.has_jumped = true;
                 state.opening = Some(opening);
                 drop(state);
@@ -363,7 +384,11 @@ impl Inner {
             drop(state);
             return self.start(position);
         }
-        let was_switching = state.switching.take().is_some();
+        // It is the next song that does not play: this one goes on, and the next is opened by itself after it.
+        if state.switching.take().is_some() {
+            drop(state);
+            return self.start(position);
+        }
         let missing = state.missing.take();
         state.opening = None;
         state.target = None;
@@ -371,9 +396,6 @@ impl Inner {
         state.path = PathBuf::new();
         drop(state);
         let _ = self.playbin.set_state(gst::State::Null);
-        if was_switching {
-            self.send(Event::Advanced);
-        }
         self.send(Event::Failed(events::play_error(&error.error(), missing)));
     }
 }

@@ -30,13 +30,15 @@ pub fn is_audio(path: &Path) -> bool {
 pub fn expand(paths: &[PathBuf]) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for path in paths {
+        // In full, as a video's place is kept under its path.
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.clone());
         if path.is_dir() {
             let mut found = Vec::new();
-            collect(path, &mut found);
+            collect(&path, &mut found);
             found.sort_by(|a, b| natural(&a.to_string_lossy(), &b.to_string_lossy()));
             files.append(&mut found);
         } else {
-            files.push(path.clone());
+            files.push(path);
         }
     }
     files
@@ -179,6 +181,12 @@ mod tests {
         std::os::unix::fs::symlink(dir.0.join("other"), dir.0.join("real/inside")).unwrap();
         let top = dir.0.join("top");
         assert_eq!(expand(std::slice::from_ref(&top)), [top.join("a.mp3")]);
+    }
+
+    #[test]
+    fn should_name_a_file_in_full() {
+        let expected = std::env::current_dir().unwrap().join("film.mkv");
+        assert_eq!(expand(&[PathBuf::from("film.mkv")]), [expected]);
     }
 
     #[test]

@@ -5,8 +5,11 @@ use std::time::Duration;
 
 use gstreamer::glib;
 
-/// For files that are not UTF-8. Reads Estonian and the other Baltic languages, and most of Western Europe.
-const OTHER_ENCODING: &str = "WINDOWS-1257";
+/// For files that are not UTF-8: Western Europe, and the Baltic languages. Estonian is the same in both but for š and ž.
+const WESTERN: &str = "WINDOWS-1252";
+const BALTIC: &str = "WINDOWS-1257";
+/// Š š Ž ž in the Baltic one, which every Latvian or Lithuanian film has; letters of Icelandic only in the Western one.
+const BALTIC_LETTERS: [u8; 4] = [0xd0, 0xf0, 0xde, 0xfe];
 
 /// The look of plain subtitles: near-white with a near-black outline, as mpv's here. Colours are blue, green, red.
 pub const HEADER: &str = "[Script Info]
@@ -43,12 +46,17 @@ pub fn decode(bytes: &[u8]) -> String {
         [0xef, 0xbb, 0xbf, rest @ ..] => String::from_utf8_lossy(rest).into_owned(),
         _ => match std::str::from_utf8(bytes) {
             Ok(text) => text.to_owned(),
-            Err(_) => glib::convert(bytes, "UTF-8", OTHER_ENCODING).map_or_else(
+            Err(_) => glib::convert(bytes, "UTF-8", older_encoding(bytes)).map_or_else(
                 |_| String::from_utf8_lossy(bytes).into_owned(),
                 |(text, _)| String::from_utf8_lossy(&text).into_owned(),
             ),
         },
     }
+}
+
+fn older_encoding(bytes: &[u8]) -> &'static str {
+    let is_baltic = bytes.iter().any(|byte| BALTIC_LETTERS.contains(byte));
+    if is_baltic { BALTIC } else { WESTERN }
 }
 
 /// `01:02:03,456`, `02:03.456`.
@@ -153,6 +161,26 @@ mod tests {
             start: Duration::from_millis(start),
             end: Duration::from_millis(end),
             text: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn should_read_western_and_baltic_letters() {
+        let texts: [(&[u8], &str); 5] = [
+            (
+                b"Tr\xe8s bien, gar\xe7on, \xeatre",
+                "Tr\u{e8}s bien, gar\u{e7}on, \u{ea}tre",
+            ),
+            (b"\xa1Ma\xf1ana ser\xe1!", "\u{a1}Ma\u{f1}ana ser\u{e1}!"),
+            (b"K\xf8b sm\xf8r", "K\u{f8}b sm\u{f8}r"),
+            (b"\xd5htust, \xe4mber \xfcle", "\u{d5}htust, \u{e4}mber \u{fc}le"),
+            (
+                b"\xf0okolaad, a\xe8i\xfb, \xfeinoma",
+                "\u{161}okolaad, a\u{10d}i\u{16b}, \u{17e}inoma",
+            ),
+        ];
+        for (bytes, text) in texts {
+            assert_eq!(decode(bytes), text);
         }
     }
 

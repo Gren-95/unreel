@@ -65,15 +65,14 @@ fn id_of(stream: &gst::Stream) -> String {
     stream.stream_id().map(|id| id.to_string()).unwrap_or_default()
 }
 
-/// Subtitles that are pictures (Blu-ray, DVD) cannot be drawn yet, so they are not offered.
+/// Subtitles that are pictures (Blu-ray, DVD) cannot be drawn yet, so they are neither offered nor kept.
+pub fn is_picture(caps: &gst::CapsRef) -> bool {
+    caps.structure(0)
+        .is_some_and(|structure| structure.name().starts_with("subpicture"))
+}
+
 fn is_text(stream: &gst::Stream) -> bool {
-    stream
-        .caps()
-        .and_then(|caps| {
-            caps.structure(0)
-                .map(|structure| !structure.name().starts_with("subpicture"))
-        })
-        .unwrap_or(true)
+    !stream.caps().is_some_and(|caps| is_picture(&caps))
 }
 
 fn track((index, stream): (usize, gst::Stream)) -> Track {
@@ -95,8 +94,8 @@ fn track((index, stream): (usize, gst::Stream)) -> Track {
 }
 
 impl Tracks {
-    /// `files` are the subtitle files beside the video.
-    pub fn read(collection: &gst::StreamCollection, files: &[PathBuf]) -> Self {
+    /// `files` are the subtitle files beside the video at `path`.
+    pub fn read(collection: &gst::StreamCollection, path: &Path, files: &[PathBuf]) -> Self {
         let mut subtitles: Vec<Track> = of_kind(collection, gst::StreamType::TEXT)
             .filter(is_text)
             .enumerate()
@@ -105,7 +104,7 @@ impl Tracks {
         subtitles.extend(files.iter().map(|file| Track {
             id: String::new(),
             label: file_label(file),
-            language: None,
+            language: file_language(path, file),
         }));
         Self {
             audio: of_kind(collection, gst::StreamType::AUDIO)
@@ -123,7 +122,8 @@ impl Tracks {
         self.subtitles.len().saturating_sub(files)
     }
 
-    /// Turns on what the user picked, else the wanted language; a subtitle file beside the video comes first.
+    /// Turns on what the user picked, else the wanted language. Of the subtitles, a file beside the video comes first,
+    /// unless it is in another language.
     pub fn choose(&mut self, sound: Option<usize>, subtitle: SubtitleChoice, files: usize) {
         let first = (!self.audio.is_empty()).then_some(0);
         self.sound = sound
@@ -133,9 +133,18 @@ impl Tracks {
         self.subtitle = match subtitle {
             SubtitleChoice::Off => None,
             SubtitleChoice::Track(index) => Some(index).filter(|index| *index < self.subtitles.len()),
-            SubtitleChoice::Automatic if files > 0 => Some(self.embedded(files)),
-            SubtitleChoice::Automatic => preferred(&self.subtitles, SUBTITLE_LANGUAGES),
+            SubtitleChoice::Automatic => self.automatic_subtitle(files),
         };
+    }
+
+    fn automatic_subtitle(&self, files: usize) -> Option<usize> {
+        let (embedded, beside) = self.subtitles.split_at(self.embedded(files));
+        let in_file = |index: usize| embedded.len() + index;
+        preferred(beside, SUBTITLE_LANGUAGES)
+            .or_else(|| beside.iter().position(|track| track.language.is_none()))
+            .map(in_file)
+            .or_else(|| preferred(embedded, SUBTITLE_LANGUAGES))
+            .or_else(|| (!beside.is_empty()).then(|| in_file(0)))
     }
 
     /// The names of the streams to play: the first picture, and the sound that is on. Subtitles are read beside them.
@@ -146,6 +155,17 @@ impl Tracks {
         let sound = self.sound.map(|index| self.audio[index].id.clone());
         picture.into_iter().chain(sound).collect()
     }
+}
+
+/// `en` of `Film.en.srt` and `Film.en.forced.srt`, for `Film.mkv`.
+fn file_language(video: &Path, file: &Path) -> Option<String> {
+    let after = video.file_stem()?.to_string_lossy().chars().count() + 1;
+    let name = file.file_stem()?.to_string_lossy();
+    let rest: String = name.chars().skip(after).collect();
+    let code = rest.split('.').next()?;
+    let base = code.split(['-', '_']).next()?;
+    let is_code = matches!(base.len(), 2 | 3) && base.chars().all(|letter| letter.is_ascii_alphabetic());
+    is_code.then(|| code.to_owned())
 }
 
 fn file_label(file: &Path) -> String {
@@ -169,6 +189,33 @@ mod tests {
         let list = [track(Some("de")), track(None), track(Some("eng")), track(Some("en"))];
         assert_eq!(preferred(&list, &["en", "eng"]), Some(2));
         assert_eq!(preferred(&[track(Some("EN-us"))], &["en", "eng"]), Some(0));
+    }
+
+    #[test]
+    fn should_read_the_language_of_a_subtitle_file() {
+        let read = |file: &str| file_language(Path::new("/a/My.Film.mkv"), Path::new(file));
+        assert_eq!(read("/a/My.Film.en.srt").as_deref(), Some("en"));
+        assert_eq!(read("/a/my.film.pt-BR.forced.srt").as_deref(), Some("pt-BR"));
+        assert_eq!(read("/a/My.Film.srt"), None);
+        assert_eq!(read("/a/My.Film.forced.srt"), None);
+    }
+
+    #[test]
+    fn should_pick_a_subtitle_by_language_and_place() {
+        let shown = |embedded: &[Option<&str>], beside: &[Option<&str>]| {
+            let all = embedded.iter().chain(beside).map(|language| track(*language));
+            let mut tracks = Tracks {
+                subtitles: all.collect(),
+                ..Tracks::default()
+            };
+            tracks.choose(None, SubtitleChoice::Automatic, beside.len());
+            tracks.subtitle
+        };
+        assert_eq!(shown(&[Some("en")], &[Some("de"), Some("en")]), Some(2));
+        assert_eq!(shown(&[Some("en")], &[Some("de"), None]), Some(2));
+        assert_eq!(shown(&[Some("de"), Some("en")], &[Some("de")]), Some(1));
+        assert_eq!(shown(&[Some("de")], &[Some("et")]), Some(1));
+        assert_eq!(shown(&[Some("de")], &[]), None);
     }
 
     #[test]

@@ -164,3 +164,17 @@ fn should_start_with_english_sound_and_switch() {
     let seen = player.until(|event| matches!(event, Event::Tracks(tracks) if tracks.sound == Some(1 - english)));
     assert!(!seen.is_empty());
 }
+
+#[test]
+fn should_prefer_an_english_subtitle_file() {
+    let dir = Scratch::new("englishfile");
+    let film = still_film(&dir.0);
+    let files = ["Film.de.srt", "Film.en.forced.srt"].map(|name| {
+        let file = dir.0.join(name);
+        std::fs::write(&file, SRT).unwrap();
+        file
+    });
+    let (_player, tracks) = open(&film, &files);
+    let shown = &tracks.subtitles[tracks.subtitle.unwrap()];
+    assert_eq!(shown.label, "Film.en.forced.srt");
+}

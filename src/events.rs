@@ -51,6 +51,8 @@ pub enum Event {
         has_video: bool,
         length: Option<Duration>,
     },
+    /// The length became known, or known better, while playing.
+    Length(Duration),
     /// A new frame can be taken.
     Frame,
     Tags(Tags),

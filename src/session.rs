@@ -398,6 +398,7 @@ impl Session {
                 self.length = length;
                 self.failures = 0;
             }
+            Event::Length(length) if !self.pipeline.is_opening() => self.length = Some(length),
             Event::PartMissing(format) => {
                 return message(format!(
                     "A part of this file needs a format that is not installed: {format}."

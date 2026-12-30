@@ -5,6 +5,7 @@ use gstreamer as gst;
 use gstreamer::prelude::*;
 
 use crate::subtitles::{Format, Line, Subtitles};
+use crate::tracks::is_picture;
 
 /// How the MP4 and Matroska demuxers name the pads of subtitle streams.
 const PAD_NAME: &str = "subtitle";
@@ -46,6 +47,9 @@ fn take(subtitles: &Subtitles, pad: &gst::Pad, buffer: &gst::Buffer) -> Option<(
     };
     let stream = pad.stream_id()?;
     let caps = pad.current_caps()?;
+    if is_picture(&caps) {
+        return None;
+    }
     let structure = caps.structure(0)?;
     if !structure.name().contains("x-ass") && !structure.name().contains("x-ssa") {
         subtitles.feed(&stream, Format::Plain, &line);
@@ -55,4 +59,17 @@ fn take(subtitles: &Subtitles, pad: &gst::Pad, buffer: &gst::Buffer) -> Option<(
         subtitles.feed(&stream, Format::Styled(header.as_slice()), &line);
     }
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_not_keep_subtitles_that_are_pictures() {
+        gst::init().unwrap();
+        let of = |name: &str| gst::Caps::new_empty_simple(name);
+        assert!(is_picture(&of("subpicture/x-pgs")) && is_picture(&of("subpicture/x-dvd")));
+        assert!(!is_picture(&of("text/x-raw")) && !is_picture(&of("application/x-ass")));
+    }
 }

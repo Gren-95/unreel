@@ -21,7 +21,7 @@ impl Inner {
     /// once the first choice of GStreamer is on its way, saves a switch while the file opens.
     pub fn wants_stream(&self, collection: &gst::StreamCollection, stream: &gst::Stream) -> bool {
         let state = self.state();
-        let mut tracks = Tracks::read(collection, &state.subtitle_files);
+        let mut tracks = Tracks::read(collection, &state.path, &state.subtitle_files);
         tracks.choose(state.sound_choice, state.subtitle_choice, state.subtitle_files.len());
         let id = stream.stream_id().unwrap_or_default();
         tracks.stream_ids(collection).iter().any(|wanted| *wanted == *id)
@@ -31,7 +31,7 @@ impl Inner {
     pub fn on_collection(&self, collection: gst::StreamCollection) {
         {
             let mut state = self.state();
-            let mut tracks = Tracks::read(&collection, &state.subtitle_files);
+            let mut tracks = Tracks::read(&collection, &state.path, &state.subtitle_files);
             tracks.choose(state.sound_choice, state.subtitle_choice, state.subtitle_files.len());
             // What `wants_stream` said yes to.
             state.playing_streams = tracks.stream_ids(&collection);
@@ -48,7 +48,7 @@ impl Inner {
             let Some(collection) = state.collection.clone() else {
                 return;
             };
-            let mut tracks = Tracks::read(&collection, &state.subtitle_files);
+            let mut tracks = Tracks::read(&collection, &state.path, &state.subtitle_files);
             tracks.choose(state.sound_choice, state.subtitle_choice, state.subtitle_files.len());
             let is_changed = tracks != state.tracks;
             state.tracks = tracks;
