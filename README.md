@@ -29,7 +29,7 @@ MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;v
 
 ## Using it
 
-The controls lie over the bottom of the video and go, with the pointer, two seconds after the mouse stops. Click plays
+The controls lie over the bottom of the video, with play in the middle between 5 seconds back and on, and go, with the pointer, two seconds after the mouse stops. Click plays
 or pauses, a double click is fullscreen, and the wheel changes the volume. Files dropped on the window replace the list.
 
 | Key | Does |

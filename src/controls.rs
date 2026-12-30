@@ -3,19 +3,22 @@
 use std::time::Duration;
 
 use dots_icons::{bytes as ico, themed_icon};
-use iced::widget::{Column, Row, button, column, container, row, scrollable, slider, space, text, tooltip};
+use iced::widget::{Column, Row, button, column, container, row, scrollable, slider, space, stack, text, tooltip};
 use iced::{Alignment, Element, Fill, Length};
 
-use crate::actions::{self, Action, Choice, Control, Menu};
+use crate::actions::{self, Action, Choice, Control, Menu, Place};
 use crate::app::Message;
 use crate::command::Command;
 use crate::events::PlayState;
+use crate::keys::SEEK_SHORT;
 use crate::playlist::Repeat;
 use crate::session::{MAX_VOLUME, Status};
 use crate::style;
 use crate::timetext::time_text;
 
 const ICON: f32 = 18.0;
+/// Of the round arrows, which have a number inside.
+const SKIP_ICON: f32 = 24.0;
 const MENU_WIDTH: f32 = 260.0;
 const MENU_HEIGHT: f32 = 280.0;
 /// Of the bar, for what lies above it.
@@ -35,6 +38,8 @@ fn icon(control: Control, status: &Status) -> &'static [u8] {
         Control::Play if status.state == PlayState::Playing => ico::PAUSE,
         Control::Play => ico::PLAY,
         Control::Next => ico::SKIP_FORWARD,
+        Control::Back => ico::ROTATE_CCW,
+        Control::Forward => ico::ROTATE_CW,
         Control::Mute if status.muted || status.volume <= 0.0 => ico::VOLUME_X,
         Control::Mute if status.volume < 0.5 => ico::VOLUME_1,
         Control::Mute => ico::VOLUME_2,
@@ -67,14 +72,18 @@ fn tipped<'a>(content: Element<'a, Message>, control: Control, status: &Status, 
 }
 
 fn control_button<'a>(control: Control, status: &Status, look: Look) -> Element<'a, Message> {
-    let face: Element<'a, Message> = if control == Control::Speed {
-        text(format!("{}x", status.speed)).size(14).into()
-    } else {
-        themed_icon(icon(control, status), ICON)
+    let face: Element<'a, Message> = match control {
+        Control::Speed => text(format!("{}x", status.speed)).size(14).into(),
+        Control::Back | Control::Forward => stack![
+            themed_icon(icon(control, status), SKIP_ICON),
+            container(text(SEEK_SHORT.to_string()).size(10)).center(SKIP_ICON),
+        ]
+        .into(),
+        _ => themed_icon(icon(control, status), ICON),
     };
     let message = actions::press(control, status).map(Message::Act);
-    let button = button(container(face).center_y(20))
-        .padding([6, 9])
+    let button = button(container(face).center_y(SKIP_ICON))
+        .padding([4, 9])
         .style(style::control(
             is_on(control, status),
             look.focus == Some(control),
@@ -113,29 +122,27 @@ fn volume_bar<'a>(status: &Status, look: Look) -> Element<'a, Message> {
     tipped(bar.into(), Control::Volume, status, look)
 }
 
-/// The bar. On the right side are the choices, on the left what is used most.
+/// The bar: playing in the middle, the volume on the left and the choices on the right.
 pub fn bar<'a>(status: &Status, look: Look) -> Element<'a, Message> {
     let shown = actions::controls(status, look.width);
-    let is_right = |control: &Control| {
-        matches!(
-            control,
-            Control::Subtitles | Control::Sound | Control::Speed | Control::Fullscreen
-        )
-    };
-    let draw = |control: &Control| match control {
+    let draw = |control: Control| match control {
         Control::Volume => volume_bar(status, look),
-        _ => control_button(*control, status, look),
+        _ => control_button(control, status, look),
     };
-    let buttons = shown.iter().filter(|control| **control != Control::Seek);
-    let (right, left): (Vec<&Control>, Vec<&Control>) = buttons.partition(|control| is_right(control));
-    let side = |controls: Vec<&Control>| {
-        Row::with_children(controls.into_iter().map(draw))
-            .spacing(2)
-            .align_y(Alignment::Center)
+    let group = |place: Place| {
+        let controls = shown.iter().copied();
+        let here = controls.filter(|control| *control != Control::Seek && actions::place(*control) == place);
+        Row::with_children(here.map(draw)).spacing(2).align_y(Alignment::Center)
     };
+    // Both sides take the same room, so the middle stays in the middle.
     let content = column![
         position_bar(status, look),
-        row![side(left), space::horizontal(), side(right)].align_y(Alignment::Center),
+        row![
+            container(group(Place::Left)).width(Fill),
+            group(Place::Middle),
+            container(group(Place::Right)).align_right(Fill),
+        ]
+        .align_y(Alignment::Center),
     ]
     .spacing(6);
     container(content)

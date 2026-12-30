@@ -2,17 +2,20 @@
 
 use crate::command::Command;
 use crate::events::PlayState;
+use crate::keys::SEEK_SHORT;
 use crate::playlist::Repeat;
 use crate::session::Status;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Control {
     Seek,
-    Previous,
-    Play,
-    Next,
     Mute,
     Volume,
+    Previous,
+    Back,
+    Play,
+    Forward,
+    Next,
     Shuffle,
     Repeat,
     Subtitles,
@@ -21,6 +24,14 @@ pub enum Control {
     Fullscreen,
     /// Of the empty window.
     Open,
+}
+
+/// Where in the row under the position bar a control lies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Left,
+    Middle,
+    Right,
 }
 
 /// The lists that open over the controls.
@@ -39,9 +50,8 @@ pub enum Action {
 }
 
 pub const SPEEDS: [f64; 8] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0];
-/// Narrower than this there is no volume bar, and below the second no speed, shuffle and repeat either.
-const VOLUME_WIDTH: f32 = 520.0;
-const EXTRAS_WIDTH: f32 = 400.0;
+/// Narrower than this only the most used controls fit beside the ones in the middle.
+const WIDE: f32 = 560.0;
 
 /// The controls to show in a window of `width`, in the order they are laid out in.
 pub fn controls(status: &Status, width: f32) -> Vec<Control> {
@@ -49,14 +59,16 @@ pub fn controls(status: &Status, width: f32) -> Vec<Control> {
         return vec![Control::Open];
     }
     let is_list = status.has_next || status.has_previous;
-    let is_wide = width >= EXTRAS_WIDTH;
+    let is_wide = width >= WIDE;
     let all = [
         (Control::Seek, true),
-        (Control::Previous, is_list),
-        (Control::Play, true),
-        (Control::Next, is_list),
         (Control::Mute, true),
-        (Control::Volume, width >= VOLUME_WIDTH),
+        (Control::Volume, is_wide),
+        (Control::Previous, is_list && is_wide),
+        (Control::Back, true),
+        (Control::Play, true),
+        (Control::Forward, true),
+        (Control::Next, is_list && is_wide),
         (Control::Shuffle, is_list && is_wide && !status.has_video),
         (Control::Repeat, is_wide && !status.has_video),
         (Control::Subtitles, !status.tracks.subtitles.is_empty()),
@@ -67,6 +79,14 @@ pub fn controls(status: &Status, width: f32) -> Vec<Control> {
     all.into_iter()
         .filter_map(|(control, is_shown)| is_shown.then_some(control))
         .collect()
+}
+
+pub fn place(control: Control) -> Place {
+    match control {
+        Control::Mute | Control::Volume => Place::Left,
+        Control::Previous | Control::Back | Control::Play | Control::Forward | Control::Next => Place::Middle,
+        _ => Place::Right,
+    }
 }
 
 /// The control after (or before) `current`; around the ends.
@@ -91,7 +111,9 @@ pub fn press(control: Control, status: &Status) -> Option<Action> {
         Control::Speed => return Some(Action::Menu(Menu::Speed)),
         Control::Open => return Some(Action::OpenFiles),
         Control::Previous => Command::Previous,
+        Control::Back => Command::SeekBy(-SEEK_SHORT),
         Control::Play => Command::PlayPause,
+        Control::Forward => Command::SeekBy(SEEK_SHORT),
         Control::Next => Command::Next,
         Control::Mute => Command::ToggleMute,
         Control::Shuffle => Command::SetShuffle(!status.shuffled),
@@ -112,6 +134,8 @@ pub fn tip(control: Control, status: &Status) -> &'static str {
         Control::Previous => "Previous (<)",
         Control::Play if status.state == PlayState::Playing => "Pause (Space)",
         Control::Play => "Play (Space)",
+        Control::Back => "Back 5 seconds (Left)",
+        Control::Forward => "Forward 5 seconds (Right)",
         Control::Next => "Next (>)",
         Control::Mute if status.muted => "Sound on (M)",
         Control::Mute => "Sound off (M)",
@@ -232,6 +256,25 @@ mod tests {
         assert!(narrow.contains(&Control::Play) && !narrow.contains(&Control::Volume));
         status.path = None;
         assert_eq!(controls(&status, 900.0), [Control::Open]);
+    }
+
+    #[test]
+    fn should_have_the_skips_on_each_side_of_play() {
+        let mut status = status();
+        status.has_next = true;
+        let middle = |width| {
+            let mut shown = controls(&status, width);
+            shown.retain(|control| place(*control) == Place::Middle);
+            shown
+        };
+        let skips = [Control::Back, Control::Play, Control::Forward];
+        assert_eq!(middle(300.0), skips);
+        let wide = middle(900.0);
+        assert_eq!(wide[1..4], skips);
+        assert_eq!((wide[0], wide[4]), (Control::Previous, Control::Next));
+        let by = |control| press(control, &status);
+        assert_eq!(by(Control::Back), Some(Action::Command(Command::SeekBy(-5.0))));
+        assert_eq!(by(Control::Forward), Some(Action::Command(Command::SeekBy(5.0))));
     }
 
     #[test]

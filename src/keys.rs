@@ -5,7 +5,7 @@ use iced::keyboard::{Key, Modifiers};
 
 use crate::command::{Command, Direction};
 
-const SEEK_SHORT: f64 = 5.0;
+pub const SEEK_SHORT: f64 = 5.0;
 const SEEK_LONG: f64 = 60.0;
 const VOLUME_STEP: f64 = 0.02;
 const SPEED_STEP: f64 = 0.1;
