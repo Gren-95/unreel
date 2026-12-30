@@ -1,0 +1,12 @@
+# Names no file types on purpose, see README.md.
+[Desktop Entry]
+Type=Application
+Name=Player
+GenericName=Media player
+Comment=Play videos and music
+Exec=dots-player %F
+Icon=multimedia-video-player
+Terminal=false
+Categories=AudioVideo;Audio;Video;Player;
+Keywords=video;music;film;song;
+StartupWMClass=dots-player
