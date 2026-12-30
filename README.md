@@ -6,8 +6,8 @@ line to steer it. It is the media player of [hyprland-dots](https://github.com/G
 shell's colours, but runs without them too.
 
 <p>
-  <img src="docs/video.jpg" height="330" alt="A film in unreel, with its controls along the bottom">
-  <img src="docs/music.png" height="330" alt="The music page, with the cover, the title and bars that move with the sound">
+  <img src=".github/images/video.jpg" height="330" alt="A film in unreel, with its controls along the bottom">
+  <img src=".github/images/music.png" height="330" alt="The music page, with the cover, the title and bars that move with the sound">
 </p>
 
 <sub>Pictured: <a href="https://durian.blender.org">Sintel</a>, © Blender Foundation, CC BY 3.0.</sub>
@@ -105,48 +105,21 @@ says why.
 English sound and subtitles are taken first, unless `--audio-lang` and `--sub-lang` say otherwise. Subtitle files beside a video are found when their name starts with the
 video's (`Film.srt`, `Film.et.ass`). HDR videos are shown in the screen's normal colours.
 
+Subtitles that are pictures (Blu-ray, DVD) are not shown.
+
 ## Media keys
 
 The player is on the session bus (MPRIS) as `org.mpris.MediaPlayer2.unreel.instance<PID>`, and the background
 music as `org.mpris.MediaPlayer2.unreel.music`. Media keys, desktop panels and `playerctl` use that. A name can only be
 taken once, so there is never a second background player.
 
-## How it works
+## Contributing
 
-| File | Does |
-|---|---|
-| `pipeline.rs`, `engine.rs`, `selection.rs` | One GStreamer `playbin3`: opening, jumping, speed, tracks, going on without a gap, and falling back to software decoding |
-| `frames.rs`, `frame.rs`, `color.rs` | The decoded picture, its direction and size, and the maths from its numbers to the screen's colours (BT.601, BT.709, BT.2020, HDR10, HLG) |
-| `video.rs`, `video.wgsl` | Draws the picture and the subtitles on the graphics chip |
-| `subtitles.rs`, `ass.rs`, `captions.rs`, `textpads.rs` | Subtitles, drawn by libass at the size of the window; SRT and WebVTT are turned into ASS first |
-| `session.rs`, `playlist.rs`, `store.rs` | What the player does with a command, the list, and what is kept in `~/.local/state/unreel` |
-| `cli.rs`, `start.rs`, `languages.rs` | The command line, and what it asks of the start |
-| `ctl.rs`, `report.rs` | `unreel ctl` |
-| `mpris.rs`, `art.rs` | The media interface and the covers it shows |
-| `app.rs`, `controls.rs`, `audioview.rs`, `actions.rs`, `fade.rs`, `placing.rs` | The window |
-| `filedrop.rs` | Files dropped on the window, which winit does not report on Wayland |
-| `spectrum.rs`, `visualizer.rs` | The bars that move with the music, from GStreamer's `spectrum` at the time it is heard |
-| `background.rs` | Music without a window; no graphics are started |
-| `screenshot.rs` | Stills as PNG |
+How it works inside, building, testing and releasing are in [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
-`examples/show.rs` plays a file without controls and prints frame times and processor use.
+## Support
 
-Subtitles that are pictures (Blu-ray, DVD) are not shown.
-
-## Building
-
-```bash
-cargo build --release --locked
-dbus-run-session -- cargo test --locked      # a bus of its own, so no real player is touched
-cargo build --features silent && tests/ctl.test.sh
-cargo clippy --locked --all-targets -- -D warnings
-install -Dm755 target/release/unreel ~/.local/bin/unreel
-```
-
-Building needs `gstreamer1-devel` and `gstreamer1-plugins-base-devel` besides Rust. The icons are in `icons/`.
-
-A release is a tag: write the version in `Cargo.toml`, commit, then push `v` and the version. The builds are made on
-GitHub's runners (`.github/workflows/release.yml`).
+If unreel is of use to you, you can [buy me a coffee](https://paypal.me/gren9559).
 
 ## Licence
 
