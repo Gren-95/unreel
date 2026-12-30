@@ -33,4 +33,4 @@ jobs:
         run: |
           cargo build --locked --features silent
           tests/ctl.test.sh
-      - run: shellcheck -S warning tests/*.sh icons/*.sh
+      - run: shellcheck -S warning tests/*.sh icons/*.sh .github/scripts/*.sh
