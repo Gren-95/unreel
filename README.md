@@ -17,15 +17,16 @@ dots-player --version
 Its desktop entry (`dots-player.desktop`) puts it in the launcher. The window floats, centred, at the size of the
 video or at most 90% of the screen (`config/hypr/modules/rules.lua`).
 
-mpv is still installed and still opens files. The desktop entry names no file types on purpose: an entry in
-`~/.local/share/applications` comes before mpv's for every type `mimeapps.list` does not name, so it alone would take
-those over. mpv is also still what plays web addresses: dots-player plays files on this computer only.
+It is not made the default by `dots.sh setup`. The settings app's Default apps panel does that for the common types
+(Video and Music). For all it can play:
 
-To switch, add this line to the entry and make it the default for the same types with `xdg-mime default`:
+```bash
+entry=~/.local/share/applications/dots-player.desktop
+xdg-mime default dots-player.desktop $(sed -n 's/^MimeType=//p' $entry | tr ';' ' ')
+```
 
-```
-MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/vnd.avi;video/x-avi;video/avi;video/mpeg;video/mp2t;video/ogg;video/x-flv;video/x-ms-wmv;video/3gpp;video/3gpp2;audio/mpeg;audio/mp3;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/mp4;audio/m4a;audio/x-m4a;audio/aac;audio/wav;audio/x-wav;audio/vnd.wave;audio/x-ms-wma;
-```
+mpv is still installed, and still what plays web addresses and playlist files (`m3u`, `pls`): dots-player plays files on
+this computer only.
 
 ## Using it
 
