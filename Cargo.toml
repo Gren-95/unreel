@@ -2,8 +2,9 @@
 name = "dots-player"
 version = "0.1.0"
 edition = "2024"
-description = "Video and music player for the Hyprland dots, on GStreamer, with media keys"
+description = "A video and music player for Wayland, on GStreamer, with media keys and a visualizer"
 license = "MIT"
+repository = "https://github.com/Gren-95/dots-player"
 publish = false
 
 [lib]
@@ -34,8 +35,8 @@ libloading = "0.8"
 image = { version = "0.25", default-features = false, features = ["png"] }
 # "unstable" for Server::connection, to keep the bus name once it is ours.
 mpris-server = { version = "0.11", features = ["tokio", "unstable"] }
-# The settings app's icon set (apps/icons, pinned Lucide), so the buttons carry the same symbols.
-dots-icons = { path = "../icons" }
+# The Lucide icons of the buttons, pinned to one release.
+dots-icons = { path = "icons" }
 
 [features]
 # Sound goes to a fakesink that keeps time; for the tests.

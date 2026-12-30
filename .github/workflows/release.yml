@@ -1,0 +1,84 @@
+name: Release
+
+# Pushing a tag vX.Y.Z that matches the version in Cargo.toml builds the player
+# on Fedora and publishes it with SHA-256 checksums. The release stays a draft
+# until every build is uploaded, so a failed build never shows up as a
+# half-empty release: delete the draft and the tag, fix, tag again.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag matches Cargo.toml
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "dots-player").version')
+          if [[ "$TAG" != "v$version" ]]; then
+            echo "::error::Tag $TAG does not match version $version in Cargo.toml"
+            exit 1
+          fi
+
+      - name: Create the draft release
+        run: |
+          gh release create "$TAG" --draft --verify-tag --title "dots-player $TAG" --generate-notes \
+            --notes "Builds for x86_64 and aarch64, made on Fedora 44: see [Install](https://github.com/$GH_REPO#install)."
+
+  build:
+    needs: draft
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    # It uses the system's GStreamer, 1.28 or newer, which Ubuntu does not have.
+    container: fedora:44
+    timeout-minutes: 45
+    env:
+      ASSET: dots-player-${{ matrix.arch }}-linux.tar.gz
+    steps:
+      - name: Install Rust and GStreamer
+        run: dnf install -y -q cargo gcc git gh tar gzip gstreamer1-devel gstreamer1-plugins-base-devel
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: cargo build --release --locked
+
+      - name: Check the binary runs
+        run: test "$(target/release/dots-player --version)" = "dots-player ${TAG#v}"
+
+      - name: Upload
+        run: |
+          tar -czf "$ASSET" -C target/release dots-player \
+            -C "$GITHUB_WORKSPACE/completions" dots-player.fish \
+            -C "$GITHUB_WORKSPACE" dots-player.desktop LICENSE README.md
+          gh release upload "$TAG" "$ASSET"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add the checksums and publish
+        run: |
+          gh release download "$TAG" --pattern 'dots-player-*.tar.gz' --dir assets
+          (cd assets && sha256sum dots-player-*.tar.gz >SHA256SUMS && cat SHA256SUMS)
+          gh release upload "$TAG" assets/SHA256SUMS
+          gh release edit "$TAG" --draft=false --latest

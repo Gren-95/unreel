@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests `dots-player ctl` against a real background player whose sound goes nowhere, on a session bus of its own.
-#   cargo build --features silent && apps/player/tests/ctl.test.sh [target/debug/dots-player]
+#   cargo build --features silent && tests/ctl.test.sh [target/debug/dots-player]
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

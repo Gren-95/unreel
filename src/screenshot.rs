@@ -13,7 +13,7 @@ use crate::subtitles::{Overlay, Subtitles};
 const FOLDER_SETTING: &str = "shot-dir";
 const DEFAULT_FOLDER: &str = "Pictures/Screenshots";
 
-/// The screenshot folder of the settings app in its `store`, read as lib/settings.sh's setting_dir does: `~` is the home
+/// The screenshot folder of the dots' settings app in its `store`, read as lib/settings.sh's setting_dir does: `~` is the home
 /// folder, and anything that is not an absolute path is the default.
 pub fn folder(store: &Path, home: &Path) -> PathBuf {
     let setting = fs::read_to_string(store.join(FOLDER_SETTING)).unwrap_or_default();

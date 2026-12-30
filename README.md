@@ -1,7 +1,26 @@
 # dots-player
 
-The media player of the dots, made to replace mpv. A Rust/iced window with the settings app's colours, font and lucide
-icons, on GStreamer: videos and music, hardware decoding, subtitles, media keys, and background music without a window.
+A video and music player for Wayland, written in Rust with [iced](https://iced.rs) on GStreamer: hardware decoding,
+HDR, styled subtitles, media keys, gapless music with a visualizer, background music without a window, and a command
+line to steer it. It is the media player of [hyprland-dots](https://github.com/Gren-95/hyprland-dots) and wears its
+shell's colours, but runs without them too.
+
+## Install
+
+It uses the GStreamer of the system, 1.28 or newer. On Fedora 44:
+
+```bash
+sudo dnf install gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free \
+    gstreamer1-plugin-libav pipewire-gstreamer libass
+curl -fsSL "https://github.com/Gren-95/dots-player/releases/latest/download/dots-player-$(uname -m)-linux.tar.gz" |
+    tar -xz -C /tmp dots-player dots-player.desktop dots-player.fish
+install -Dm755 /tmp/dots-player ~/.local/bin/dots-player
+install -Dm644 /tmp/dots-player.desktop ~/.local/share/applications/dots-player.desktop
+install -Dm644 /tmp/dots-player.fish ~/.local/share/fish/vendor_completions.d/dots-player.fish
+```
+
+The releases have `SHA256SUMS` beside the builds for x86_64 and aarch64, which are made on Fedora 44. The Open files
+button needs `zenity`. The `dots.sh setup` of hyprland-dots does all of this.
 
 ## Running
 
@@ -9,7 +28,7 @@ icons, on GStreamer: videos and music, hardware decoding, subtitles, media keys,
 dots-player film.mkv                    # a video, from where it was left
 dots-player ~/Music                     # everything in a folder
 dots-player --shuffle ~/Music           # in another order each time
-dots-player --no-window --shuffle ~/Music   # background music, what Super+Shift+M runs
+dots-player --no-window --shuffle ~/Music   # background music
 dots-player --start 1:30 --sub Film.et.srt --fullscreen film.mkv
 dots-player                             # an empty window to drop files on
 dots-player --help                      # all options
@@ -36,19 +55,17 @@ dots-player ctl open ~/Videos/film.mkv  # in the window that is open
 dots-player ctl status --json           # for scripts; exit status 1 when no player runs
 ```
 
-Its desktop entry (`dots-player.desktop`) puts it in the launcher. The window floats, centred, at the size of the
-video or at most 90% of the screen (`config/hypr/modules/rules.lua`).
+Its desktop entry (`dots-player.desktop`) puts it in the launcher and under "Open with". The window opens
+at the size of the video or at most 90% of the screen.
 
-It is not made the default by `dots.sh setup`. The settings app's Default apps panel does that for the common types
-(Video and Music). For all it can play:
+To make it the default for all it can play:
 
 ```bash
 entry=~/.local/share/applications/dots-player.desktop
 xdg-mime default dots-player.desktop $(sed -n 's/^MimeType=//p' $entry | tr ';' ' ')
 ```
 
-mpv is still installed, and still what plays web addresses and playlist files (`m3u`, `pls`): dots-player plays files on
-this computer only.
+It plays files on this computer only: no web addresses, and no playlist files (`m3u`, `pls`).
 
 ## Using it
 
@@ -69,7 +86,7 @@ While music plays, bars move with it: bass on the left, treble on the right, as 
 | `#` | next sound track |
 | `<` `>` | previous, next file |
 | `F`, `Esc` | fullscreen, leave it |
-| `S` | save the picture, with its subtitles, in the screenshot folder of the settings app |
+| `S` | save the picture, with its subtitles, in `~/Pictures/Screenshots` or the dots' screenshot folder |
 | `Q` | quit |
 | `Tab`, `Enter` | go through the buttons, press one |
 
@@ -83,9 +100,8 @@ video's (`Film.srt`, `Film.et.ass`). HDR videos are shown in the screen's normal
 ## Media keys
 
 The player is on the session bus (MPRIS) as `org.mpris.MediaPlayer2.dots_player.instance<PID>`, and the background
-music as `org.mpris.MediaPlayer2.dots_player.music`. The media keys (`dots-sessiond media`), the day panel, the lock
-screen and the idle hold all use that. A name can only be taken once, which is what keeps `music.sh start` from
-playing twice.
+music as `org.mpris.MediaPlayer2.dots_player.music`. Media keys, desktop panels and `playerctl` use that. A name can only be
+taken once, so there is never a second background player.
 
 ## How it works
 
@@ -114,11 +130,16 @@ Subtitles that are pictures (Blu-ray, DVD) are not shown.
 ```bash
 cargo build --release --locked
 dbus-run-session -- cargo test --locked      # a bus of its own, so no real player is touched
-cargo build --features silent && tests/music.test.sh && tests/ctl.test.sh
+cargo build --features silent && tests/ctl.test.sh
 cargo clippy --locked --all-targets -- -D warnings
 install -Dm755 target/release/dots-player ~/.local/bin/dots-player
 ```
 
-`dots.sh setup` does the build and install and links the desktop entry. It needs `gstreamer1-devel` and
-`gstreamer1-plugins-base-devel` to build, and `libass` to show subtitles. The icons are `apps/icons`, shared with the
-other apps.
+Building needs `gstreamer1-devel` and `gstreamer1-plugins-base-devel` besides Rust. The icons are in `icons/`.
+
+A release is a tag: write the version in `Cargo.toml`, commit, then push `v` and the version. The builds are made on
+GitHub's runners (`.github/workflows/release.yml`).
+
+## Licence
+
+MIT. The icons are Lucide's (ISC, some from Feather, MIT).

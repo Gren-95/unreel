@@ -1,5 +1,5 @@
-//! Colours, fonts and widget styles, the same as the settings app's (apps/settings/src/style.rs, taken from
-//! config/quickshell/Theme.qml). What lies over the video takes an `opacity`, so it can fade.
+//! Colours, fonts and widget styles, the same as the shell's in https://github.com/Gren-95/hyprland-dots
+//! (config/quickshell/Theme.qml). What lies over the video takes an `opacity`, so it can fade.
 
 use std::path::Path;
 
@@ -20,7 +20,7 @@ const GREEN: Color = rgb(0x2ee59d);
 const YELLOW: Color = rgb(0xffc531);
 const ORANGE: Color = rgb(0xff7a1a);
 
-/// Text font: GNOME's interface font (adwaita-sans-fonts), as in the settings app.
+/// Text font: GNOME's interface font (adwaita-sans-fonts), as in the dots' apps.
 pub const FONT: iced::Font = iced::Font::with_name("Adwaita Sans");
 
 const fn rgb(hex: u32) -> Color {
@@ -39,7 +39,7 @@ fn parse_hex(hex: &str) -> Option<Color> {
     u32::from_str_radix(digits, 16).ok().map(rgb)
 }
 
-/// The shell's accent colour by `accent-primary` name, as the settings app reads it.
+/// The shell's accent colour by `accent-primary` name, as the dots' apps read it.
 fn accent(name: &str, auto_hex: &str) -> Color {
     match name {
         "blue" => rgb(0x4c9aff),

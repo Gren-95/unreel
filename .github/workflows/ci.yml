@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # Ubuntu's GStreamer is too old.
+    container: fedora:44
+    timeout-minutes: 30
+    steps:
+      - name: Install Rust, GStreamer and what the tests use
+        run: |
+          dnf install -y -q cargo clippy rustfmt gcc git jq procps-ng dbus-daemon systemd glib2 ffmpeg-free libass \
+            ShellCheck google-noto-sans-fonts gstreamer1-devel gstreamer1-plugins-base-devel \
+            gstreamer1-plugins-base-tools gstreamer1-plugins-good gstreamer1-plugins-bad-free \
+            gstreamer1-plugins-ugly-free gstreamer1-plugin-libav
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: dbus-run-session -- cargo test --locked
+      - name: Test the command line on a running player
+        run: |
+          cargo build --locked --features silent
+          tests/ctl.test.sh
+      - run: shellcheck -S warning tests/*.sh icons/*.sh
