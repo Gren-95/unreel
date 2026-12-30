@@ -1,0 +1,21 @@
+[package]
+name = "dots-player"
+version = "0.1.0"
+edition = "2024"
+description = "Video and music player for the Hyprland dots, on GStreamer, with media keys"
+license = "MIT"
+publish = false
+
+[lib]
+name = "dots_player"
+path = "src/lib.rs"
+
+[[bin]]
+name = "dots-player"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+lto = "thin"
+strip = true
