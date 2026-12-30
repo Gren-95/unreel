@@ -1,81 +1,14 @@
 //! The pipeline with real files. Sound goes nowhere.
 
 mod clips;
+mod player;
 
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use clips::Scratch;
 use dots_player::command::Direction;
 use dots_player::events::{Event, PlayError};
-use dots_player::pipeline::{Pipeline, Sinks};
-use tokio::sync::mpsc::UnboundedReceiver;
-
-const LIMIT: Duration = Duration::from_secs(10);
-
-struct Player {
-    pipeline: Pipeline,
-    events: UnboundedReceiver<Event>,
-}
-
-impl Player {
-    fn open(path: &Path) -> Self {
-        Self::open_at(path, Duration::ZERO)
-    }
-
-    fn open_at(path: &Path, start: Duration) -> Self {
-        let (pipeline, events) = Pipeline::new(Sinks::Test).unwrap();
-        pipeline.open(path, None, start);
-        Self { pipeline, events }
-    }
-
-    /// Events up to and including the first that `wanted` accepts.
-    fn until(&mut self, wanted: impl Fn(&Event) -> bool) -> Vec<Event> {
-        let start = Instant::now();
-        let mut seen = Vec::new();
-        while start.elapsed() < LIMIT {
-            match self.events.try_recv() {
-                Ok(event) => {
-                    let is_last = wanted(&event);
-                    seen.push(event);
-                    if is_last {
-                        return seen;
-                    }
-                }
-                Err(_) => std::thread::sleep(Duration::from_millis(5)),
-            }
-        }
-        panic!("not within {LIMIT:?}; got {seen:?}");
-    }
-
-    fn ready(&mut self) -> (bool, Option<Duration>) {
-        match self.until(|event| matches!(event, Event::Ready { .. })).pop() {
-            Some(Event::Ready { has_video, length }) => (has_video, length),
-            _ => unreachable!(),
-        }
-    }
-
-    fn failure(&mut self) -> PlayError {
-        match self.until(|event| matches!(event, Event::Failed(_))).pop() {
-            Some(Event::Failed(error)) => error,
-            _ => unreachable!(),
-        }
-    }
-
-    fn settle(&self) {
-        let start = Instant::now();
-        while self.pipeline.is_seeking() && start.elapsed() < LIMIT {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-}
-
-fn assert_near(actual: Duration, expected: f64, slack: f64) {
-    assert!(
-        (actual.as_secs_f64() - expected).abs() <= slack,
-        "{actual:?} is not {expected} ± {slack}"
-    );
-}
+use player::{Player, assert_near};
 
 #[test]
 fn should_play_a_video_to_its_end() {
@@ -183,7 +116,7 @@ fn should_play_on_after_a_file_that_failed() {
     let good = clips::video(&dir.0, "a.mkv", 1);
     let mut player = Player::open(&clips::corrupt(&dir.0));
     player.failure();
-    player.pipeline.open(&good, None, Duration::ZERO);
+    player.pipeline.open(&good, &[], Duration::ZERO);
     player.until(|event| matches!(event, Event::End));
 }
 

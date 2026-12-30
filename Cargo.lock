@@ -848,6 +848,7 @@ dependencies = [
  "gstreamer-app",
  "gstreamer-video",
  "iced",
+ "libloading",
  "serde_json",
  "tokio",
 ]

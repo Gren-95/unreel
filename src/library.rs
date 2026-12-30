@@ -7,6 +7,7 @@ const VIDEO: &[&str] = &[
     "3gp", "avi", "flv", "m2ts", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "mts", "ogv", "ts", "vob", "webm", "wmv",
 ];
 const AUDIO: &[&str] = &["aac", "flac", "m4a", "mp3", "oga", "ogg", "opus", "wav", "wma"];
+const SUBTITLE: &[&str] = &["ass", "srt", "ssa", "vtt"];
 
 fn has_extension(path: &Path, known: &[&str]) -> bool {
     path.extension()
@@ -37,6 +38,29 @@ pub fn expand(paths: &[PathBuf]) -> Vec<PathBuf> {
         }
     }
     files
+}
+
+/// The subtitle files beside a video: named as it is, with anything after a dot (`Film.srt`, `Film.en.ass`).
+pub fn subtitles_for(video: &Path) -> Vec<PathBuf> {
+    let (Some(dir), Some(stem)) = (video.parent(), video.file_stem()) else {
+        return Vec::new();
+    };
+    let start = format!("{}.", stem.to_string_lossy().to_lowercase());
+    let dir = if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    };
+    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().to_lowercase().starts_with(&start))
+        .map(|entry| entry.path())
+        .filter(|path| has_extension(path, SUBTITLE) && path.is_file())
+        .collect();
+    found.sort();
+    found
 }
 
 /// Media files under `dir`. Links inside are not followed, so a loop of links cannot trap it.
@@ -153,5 +177,17 @@ mod tests {
     fn should_keep_named_files_whatever_they_are() {
         let named = [PathBuf::from("/nowhere/gone.mkv"), PathBuf::from("/nowhere/odd.xyz")];
         assert_eq!(expand(&named), named);
+    }
+
+    #[test]
+    fn should_find_the_subtitles_beside_a_video() {
+        let dir = Scratch::new("subtitles");
+        let film = dir.file("Film.mkv");
+        let expected = [dir.file("Film.en.ass"), dir.file("Film.srt"), dir.file("film.vtt")];
+        for other in ["Filmography.srt", "Film.txt", "Other.srt", "sub/Film.srt"] {
+            dir.file(other);
+        }
+        assert_eq!(subtitles_for(&film), expected);
+        assert!(subtitles_for(Path::new("/nowhere/Film.mkv")).is_empty());
     }
 }

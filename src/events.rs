@@ -6,6 +6,8 @@ use std::time::Duration;
 use gstreamer as gst;
 use gstreamer::glib;
 
+use crate::tracks::Tracks;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PlayState {
     Playing,
@@ -51,6 +53,7 @@ pub enum Event {
     /// A new frame can be taken.
     Frame,
     Tags(Tags),
+    Tracks(Tracks),
     /// Part of the file (its sound or its picture) has a format there is no decoder for; the rest plays.
     PartMissing(String),
     /// The queued file has started by itself.
@@ -90,6 +93,20 @@ fn cover(list: &gst::TagListRef) -> Option<Vec<u8>> {
     };
     let sample = images.iter().find(is_front).or_else(|| images.first())?;
     Some(sample.buffer()?.map_readable().ok()?.to_vec())
+}
+
+/// The fonts a video file brings for its subtitles.
+pub fn fonts(list: &gst::TagListRef) -> Vec<(String, Vec<u8>)> {
+    let font = |attachment: gst::Sample| {
+        let kind = attachment.caps()?.structure(0)?.name().to_string();
+        let name = attachment.info()?.get::<String>("filename").ok()?;
+        let is_font = kind.contains("font") || name.ends_with(".ttf") || name.ends_with(".otf");
+        let bytes = attachment.buffer()?.map_readable().ok()?.to_vec();
+        is_font.then_some((name, bytes))
+    };
+    list.iter_tag::<gst::tags::Attachment>()
+        .filter_map(|attachment| font(attachment.get()))
+        .collect()
 }
 
 /// Why a file failed. `missing` is the format GStreamer said it has no decoder for, if it did.
