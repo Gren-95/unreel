@@ -61,7 +61,7 @@ pub fn listen(display: RawDisplayHandle) -> Option<(Listener, UnboundedReceiver<
         .name("file-drop".to_owned())
         .spawn(move || {
             if let Err(error) = run(&Connection::from_backend(backend), &stopped, sender) {
-                eprintln!("dots-player: files cannot be dropped on the window: {error}");
+                eprintln!("unreel: files cannot be dropped on the window: {error}");
             }
         })
         .ok()?;

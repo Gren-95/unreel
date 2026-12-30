@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use gstreamer::glib;
 
-const FOLDER: &str = "dots-player";
+const FOLDER: &str = "unreel";
 const NAMES: [&str; 2] = ["cover", "folder"];
 const ENDINGS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 
@@ -104,7 +104,7 @@ impl Art {
                 options.open(&path)?.write_all(bytes)
             });
         if let Err(error) = written {
-            eprintln!("dots-player: could not write the cover: {error}");
+            eprintln!("unreel: could not write the cover: {error}");
             return None;
         }
         self.written = Some(path.clone());
@@ -134,7 +134,7 @@ mod tests {
 
     impl Scratch {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("dots-player-art-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("unreel-art-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(dir.join("My #1 songs")).unwrap();
             Self(dir)

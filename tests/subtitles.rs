@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use clips::Scratch;
-use dots_player::events::Event;
-use dots_player::tracks::Tracks;
 use player::Player;
+use unreel::events::Event;
+use unreel::tracks::Tracks;
 
 const TEXT_AT: Duration = Duration::from_millis(1500);
 const SRT: &str = "1\n00:00:01,000 --> 00:00:02,000\nHELLO WORLD\n";

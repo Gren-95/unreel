@@ -227,7 +227,7 @@ impl Session {
             results.push(self.store.set_volume(self.mode, self.volume));
         }
         for error in results.into_iter().filter_map(Result::err) {
-            eprintln!("dots-player: could not save the place or volume: {error}");
+            eprintln!("unreel: could not save the place or volume: {error}");
         }
     }
 
@@ -462,7 +462,7 @@ impl Session {
         if let Some(path) = self.playlist.current()
             && let Err(error) = self.store.forget(path)
         {
-            eprintln!("dots-player: could not forget the place: {error}");
+            eprintln!("unreel: could not forget the place: {error}");
         }
         if self.playlist.repeat == Repeat::One || self.playlist.next() {
             self.open_current(self.playlist.repeat != Repeat::One);
@@ -477,7 +477,7 @@ impl Session {
         let Some(path) = self.playlist.current() else {
             return Vec::new();
         };
-        eprintln!("dots-player: {}: {error}", path.display());
+        eprintln!("unreel: {}: {error}", path.display());
         let text = failure_text(path, error);
         self.is_ready = false;
         self.failures += 1;

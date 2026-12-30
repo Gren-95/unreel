@@ -26,7 +26,7 @@ jobs:
 
       - name: Check the tag matches Cargo.toml
         run: |
-          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "dots-player").version')
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "unreel").version')
           if [[ "$TAG" != "v$version" ]]; then
             echo "::error::Tag $TAG does not match version $version in Cargo.toml"
             exit 1
@@ -34,7 +34,7 @@ jobs:
 
       - name: Create the draft release
         run: |
-          gh release create "$TAG" --draft --verify-tag --title "dots-player $TAG" --generate-notes \
+          gh release create "$TAG" --draft --verify-tag --title "unreel $TAG" --generate-notes \
             --notes "Builds for x86_64 and aarch64, made on Fedora 44: see [Install](https://github.com/$GH_REPO#install)."
 
   build:
@@ -51,7 +51,7 @@ jobs:
     container: fedora:44
     timeout-minutes: 45
     env:
-      ASSET: dots-player-${{ matrix.arch }}-linux.tar.gz
+      ASSET: unreel-${{ matrix.arch }}-linux.tar.gz
     steps:
       - name: Install Rust and GStreamer
         run: dnf install -y -q cargo gcc git gh tar gzip gstreamer1-devel gstreamer1-plugins-base-devel
@@ -63,13 +63,13 @@ jobs:
       - run: cargo build --release --locked
 
       - name: Check the binary runs
-        run: test "$(target/release/dots-player --version)" = "dots-player ${TAG#v}"
+        run: test "$(target/release/unreel --version)" = "unreel ${TAG#v}"
 
       - name: Upload
         run: |
-          tar -czf "$ASSET" -C target/release dots-player \
-            -C "$GITHUB_WORKSPACE/completions" dots-player.fish \
-            -C "$GITHUB_WORKSPACE" dots-player.desktop LICENSE README.md
+          tar -czf "$ASSET" -C target/release unreel \
+            -C "$GITHUB_WORKSPACE/completions" unreel.fish \
+            -C "$GITHUB_WORKSPACE" unreel.desktop unreel.svg LICENSE README.md
           gh release upload "$TAG" "$ASSET"
 
   publish:
@@ -78,7 +78,7 @@ jobs:
     steps:
       - name: Add the checksums and publish
         run: |
-          gh release download "$TAG" --pattern 'dots-player-*.tar.gz' --dir assets
-          (cd assets && sha256sum dots-player-*.tar.gz >SHA256SUMS && cat SHA256SUMS)
+          gh release download "$TAG" --pattern 'unreel-*.tar.gz' --dir assets
+          (cd assets && sha256sum unreel-*.tar.gz >SHA256SUMS && cat SHA256SUMS)
           gh release upload "$TAG" assets/SHA256SUMS
           gh release edit "$TAG" --draft=false --latest

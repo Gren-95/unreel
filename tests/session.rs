@@ -7,15 +7,15 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use clips::Scratch;
-use dots_player::command::Command;
-use dots_player::events::{Event, PlayState};
-use dots_player::pipeline::{Pipeline, Sinks};
-use dots_player::playlist::{Playlist, Repeat};
-use dots_player::session::{Effect, Session};
-use dots_player::start::Start;
-use dots_player::store::{Mode, Store};
 use player::{LIMIT, assert_near};
 use tokio::sync::mpsc::UnboundedReceiver;
+use unreel::command::Command;
+use unreel::events::{Event, PlayState};
+use unreel::pipeline::{Pipeline, Sinks};
+use unreel::playlist::{Playlist, Repeat};
+use unreel::session::{Effect, Session};
+use unreel::start::Start;
+use unreel::store::{Mode, Store};
 
 struct Run {
     session: Session,
@@ -324,7 +324,7 @@ fn should_do_nothing_harmful_when_empty() {
         Command::Stop,
         Command::NextSubtitle,
         Command::Select(3),
-        Command::StepFrame(dots_player::command::Direction::Back),
+        Command::StepFrame(unreel::command::Direction::Back),
     ] {
         run.apply(command);
     }

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <g transform="translate(1 14)">
+    <!-- The film that runs off the reel -->
+    <path d="M50 72h71a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H50z" fill="#d8d2c6"/>
+    <g fill="#2b2b30"><rect x="98" y="74.5" width="5" height="4" rx="1"/><rect x="107" y="74.5" width="5" height="4" rx="1"/><rect x="116" y="74.5" width="5" height="4" rx="1"/><rect x="80" y="89.5" width="5" height="4" rx="1"/><rect x="89" y="89.5" width="5" height="4" rx="1"/><rect x="98" y="89.5" width="5" height="4" rx="1"/><rect x="107" y="89.5" width="5" height="4" rx="1"/><rect x="116" y="89.5" width="5" height="4" rx="1"/><rect x="97" y="81" width="24" height="6" rx="1"/></g>
+    <!-- The reel, with a play button for a hub -->
+    <circle cx="50" cy="50" r="46" fill="#ff7a1a"/>
+    <g fill="#2b2b30"><circle cx="50.0" cy="22.0" r="8.5"/><circle cx="74.2" cy="36.0" r="8.5"/><circle cx="74.2" cy="64.0" r="8.5"/><circle cx="50.0" cy="78.0" r="8.5"/><circle cx="25.8" cy="64.0" r="8.5"/><circle cx="25.8" cy="36.0" r="8.5"/></g>
+    <circle cx="50" cy="50" r="14.500" fill="#f4f1ec"/>
+    <path d="M45.500 42.500v15l12.500-7.500z" fill="#2b2b30"/>
+  </g>
+</svg>

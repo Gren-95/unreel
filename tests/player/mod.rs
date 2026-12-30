@@ -4,9 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use dots_player::events::{Event, PlayError};
-use dots_player::pipeline::{Pipeline, Sinks};
 use tokio::sync::mpsc::UnboundedReceiver;
+use unreel::events::{Event, PlayError};
+use unreel::pipeline::{Pipeline, Sinks};
 
 pub const LIMIT: Duration = Duration::from_secs(10);
 

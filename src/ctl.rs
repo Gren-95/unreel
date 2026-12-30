@@ -1,4 +1,4 @@
-//! `dots-player ctl`: asks a player that runs, over the media interface.
+//! `unreel ctl`: asks a player that runs, over the media interface.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -180,7 +180,7 @@ async fn proxy(bus: &Connection, name: &str, interface: &'static str) -> zbus::R
 
 fn is_meant(name: &str, which: Which) -> bool {
     let is_music = name == MUSIC_NAME;
-    name.starts_with("dots_player.")
+    name.starts_with("unreel.")
         && match which {
             Which::Any => true,
             Which::Music => is_music,

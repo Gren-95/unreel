@@ -135,7 +135,7 @@ struct Planes {
 
 fn texture(device: &wgpu::Device, size: (u32, u32), format: wgpu::TextureFormat) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("dots-player picture"),
+        label: Some("unreel picture"),
         size: extent(size),
         mip_level_count: 1,
         sample_count: 1,
@@ -175,7 +175,7 @@ impl Painter {
             resource: wgpu::BindingResource::TextureView(view),
         }));
         device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("dots-player"),
+            label: Some("unreel"),
             layout: &self.layout,
             entries: &entries,
         })
@@ -293,7 +293,7 @@ fn bind_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         min_binding_size: None,
     };
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("dots-player"),
+        label: Some("unreel"),
         entries: &[
             entry(0, numbers),
             entry(1, picture(wgpu::TextureSampleType::Uint)),
@@ -308,13 +308,13 @@ impl shader::Pipeline for Painter {
         let layout = bind_layout(device);
         let module = device.create_shader_module(wgpu::include_wgsl!("video.wgsl"));
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("dots-player"),
+            label: Some("unreel"),
             bind_group_layouts: &[&layout],
             push_constant_ranges: &[],
         });
         let pipeline = |fragment: &str, blend| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("dots-player"),
+                label: Some("unreel"),
                 layout: Some(&pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &module,
@@ -341,7 +341,7 @@ impl shader::Pipeline for Painter {
         };
         let layer = || Layer {
             uniforms: device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("dots-player"),
+                label: Some("unreel"),
                 size: UNIFORM_SIZE,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,

@@ -1,4 +1,4 @@
-//! What a running player says about itself, for `dots-player ctl status`.
+//! What a running player says about itself, for `unreel ctl status`.
 
 use std::collections::HashMap;
 use std::time::Duration;

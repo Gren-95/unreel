@@ -6,9 +6,9 @@ mod player;
 use std::time::{Duration, Instant};
 
 use clips::Scratch;
-use dots_player::command::Direction;
-use dots_player::events::{Event, PlayError};
 use player::{Player, assert_near};
+use unreel::command::Direction;
+use unreel::events::{Event, PlayError};
 
 #[test]
 fn should_play_a_video_to_its_end() {

@@ -1,8 +1,8 @@
 [package]
-name = "dots-icons"
+name = "unreel-icons"
 version = "0.1.0"
 edition = "2024"
-description = "The Lucide icons dots-player uses, pinned to one Lucide release, and an icon widget that takes the text colour"
+description = "The Lucide icons unreel uses, pinned to one Lucide release, and an icon widget that takes the text colour"
 license = "ISC"
 publish = false
 

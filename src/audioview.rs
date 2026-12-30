@@ -2,9 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use dots_icons::{bytes as ico, themed_icon};
 use iced::widget::{Column, button, column, container, image, row, scrollable, space, text};
 use iced::{Alignment, Element, Fill, Length};
+use unreel_icons::{bytes as ico, themed_icon};
 
 use crate::actions::Action;
 use crate::app::Message;

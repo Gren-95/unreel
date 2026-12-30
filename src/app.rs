@@ -124,7 +124,7 @@ async fn raise() {
         .output()
         .await;
     if let Err(error) = asked {
-        eprintln!("dots-player: could not ask Hyprland for the focus: {error}");
+        eprintln!("unreel: could not ask Hyprland for the focus: {error}");
     }
 }
 
@@ -142,7 +142,7 @@ impl App {
     pub fn new(session: Session, events: UnboundedReceiver<Event>, home: PathBuf) -> (Self, Task<Message>) {
         let (sender, commands) = unbounded_channel();
         let media = mpris::serve(&mpris::window_name(std::process::id()), sender)
-            .inspect_err(|error| eprintln!("dots-player: {error}"))
+            .inspect_err(|error| eprintln!("unreel: {error}"))
             .ok();
         let accent = style::accent_from(&home.join(SETTINGS));
         let now = Instant::now();
@@ -189,8 +189,8 @@ impl App {
     pub fn title(&self, _: window::Id) -> String {
         let file = self.status.path.as_deref().map(file_name);
         match self.status.tags.title.clone().or(file) {
-            Some(name) => format!("{name} - Player"),
-            None => "Player".to_owned(),
+            Some(name) => format!("{name} - Unreel"),
+            None => "Unreel".to_owned(),
         }
     }
 
@@ -343,9 +343,9 @@ impl App {
             decorations: false,
             exit_on_close_request: false,
             fullscreen: self.status.is_fullscreen,
-            // Wayland app id: matches dots-player.desktop and the float rule in rules.lua.
+            // Wayland app id: matches unreel.desktop and the float rule in rules.lua.
             platform_specific: window::settings::PlatformSpecific {
-                application_id: "dots-player".to_owned(),
+                application_id: "unreel".to_owned(),
                 ..Default::default()
             },
             ..Default::default()

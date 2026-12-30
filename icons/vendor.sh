@@ -15,7 +15,7 @@ set -euo pipefail
 source_dir=${1:?usage: vendor.sh <lucide-icons-dir>}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
-mapfile -t names < <(grep -rhoE '(ico|dots_icons::bytes)::[A-Z][A-Z0-9_]*' "$here/../src" | sed 's/.*:://' | sort -u)
+mapfile -t names < <(grep -rhoE '(ico|unreel_icons::bytes)::[A-Z][A-Z0-9_]*' "$here/../src" | sed 's/.*:://' | sort -u)
 
 rm -f "$here"/svg/*.svg
 {

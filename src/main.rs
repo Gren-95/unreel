@@ -1,16 +1,16 @@
-//! dots-player: plays videos and music, with media keys. See README.md.
+//! unreel: plays videos and music, with media keys. See README.md.
 
 use std::cell::RefCell;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use dots_player::app::App;
-use dots_player::cli::{self, Cli, Options};
-use dots_player::pipeline::{Pipeline, Sinks};
-use dots_player::playlist::Playlist;
-use dots_player::session::Session;
-use dots_player::store::{self, Mode, Store};
-use dots_player::{background, ctl, library, style};
+use unreel::app::App;
+use unreel::cli::{self, Cli, Options};
+use unreel::pipeline::{Pipeline, Sinks};
+use unreel::playlist::Playlist;
+use unreel::session::Session;
+use unreel::store::{self, Mode, Store};
+use unreel::{background, ctl, library, style};
 
 fn playlist(options: &Options) -> Playlist {
     let mut files = library::expand(&options.paths);
@@ -63,7 +63,7 @@ fn play(options: Options) -> Result<(), String> {
 fn main() -> ExitCode {
     let result = match cli::parse(std::env::args_os().skip(1)) {
         Ok(Cli::Version) => {
-            println!("dots-player {}", env!("CARGO_PKG_VERSION"));
+            println!("unreel {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
         Ok(Cli::Help) => {
@@ -73,14 +73,14 @@ fn main() -> ExitCode {
         Ok(Cli::Control(request)) => ctl::run(&request),
         Ok(Cli::Play(options)) => play(*options),
         Err(error) => {
-            eprintln!("dots-player: {error}\n{}", cli::USAGE);
+            eprintln!("unreel: {error}\n{}", cli::USAGE);
             return ExitCode::from(2);
         }
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("dots-player: {error}");
+            eprintln!("unreel: {error}");
             ExitCode::FAILURE
         }
     }

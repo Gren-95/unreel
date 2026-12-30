@@ -18,11 +18,11 @@ pub fn run(playlist: Playlist, sinks: Sinks, start: Start) -> Result<(), String>
     let media = match mpris::serve(MUSIC_NAME, sender) {
         Ok(media) => Some(media),
         Err(MprisError::Taken) => {
-            println!("dots-player: already playing");
+            println!("unreel: already playing");
             return Ok(());
         }
         Err(error) => {
-            eprintln!("dots-player: {error}");
+            eprintln!("unreel: {error}");
             None
         }
     };

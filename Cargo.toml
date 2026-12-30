@@ -1,18 +1,18 @@
 [package]
-name = "dots-player"
+name = "unreel"
 version = "0.1.0"
 edition = "2024"
 description = "A video and music player for Wayland, on GStreamer, with media keys and a visualizer"
 license = "MIT"
-repository = "https://github.com/Gren-95/dots-player"
+repository = "https://github.com/Gren-95/unreel"
 publish = false
 
 [lib]
-name = "dots_player"
+name = "unreel"
 path = "src/lib.rs"
 
 [[bin]]
-name = "dots-player"
+name = "unreel"
 path = "src/main.rs"
 
 [dependencies]
@@ -36,7 +36,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # "unstable" for Server::connection, to keep the bus name once it is ours.
 mpris-server = { version = "0.11", features = ["tokio", "unstable"] }
 # The Lucide icons of the buttons, pinned to one release.
-dots-icons = { path = "icons" }
+unreel-icons = { path = "icons" }
 
 [features]
 # Sound goes to a fakesink that keeps time; for the tests.

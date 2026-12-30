@@ -1,4 +1,4 @@
-//! dots-player: the dots' media player. The binary (main.rs) is a thin start over these modules.
+//! unreel: the dots' media player. The binary (main.rs) is a thin start over these modules.
 
 pub mod actions;
 pub mod app;

@@ -1,9 +1,16 @@
-# dots-player
+# <img src="unreel.svg" width="48" alt=""> unreel
 
 A video and music player for Wayland, written in Rust with [iced](https://iced.rs) on GStreamer: hardware decoding,
 HDR, styled subtitles, media keys, gapless music with a visualizer, background music without a window, and a command
 line to steer it. It is the media player of [hyprland-dots](https://github.com/Gren-95/hyprland-dots) and wears its
 shell's colours, but runs without them too.
+
+<p>
+  <img src="docs/video.jpg" height="330" alt="A film in unreel, with its controls along the bottom">
+  <img src="docs/music.png" height="330" alt="The music page, with the cover, the title and bars that move with the sound">
+</p>
+
+<sub>Pictured: <a href="https://durian.blender.org">Sintel</a>, © Blender Foundation, CC BY 3.0.</sub>
 
 ## Install
 
@@ -12,11 +19,12 @@ It uses the GStreamer of the system, 1.28 or newer. On Fedora 44:
 ```bash
 sudo dnf install gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free \
     gstreamer1-plugin-libav pipewire-gstreamer libass
-curl -fsSL "https://github.com/Gren-95/dots-player/releases/latest/download/dots-player-$(uname -m)-linux.tar.gz" |
-    tar -xz -C /tmp dots-player dots-player.desktop dots-player.fish
-install -Dm755 /tmp/dots-player ~/.local/bin/dots-player
-install -Dm644 /tmp/dots-player.desktop ~/.local/share/applications/dots-player.desktop
-install -Dm644 /tmp/dots-player.fish ~/.local/share/fish/vendor_completions.d/dots-player.fish
+curl -fsSL "https://github.com/Gren-95/unreel/releases/latest/download/unreel-$(uname -m)-linux.tar.gz" |
+    tar -xz -C /tmp unreel unreel.desktop unreel.svg unreel.fish
+install -Dm755 /tmp/unreel ~/.local/bin/unreel
+install -Dm644 /tmp/unreel.desktop ~/.local/share/applications/unreel.desktop
+install -Dm644 /tmp/unreel.svg ~/.local/share/icons/hicolor/scalable/apps/unreel.svg
+install -Dm644 /tmp/unreel.fish ~/.local/share/fish/vendor_completions.d/unreel.fish
 ```
 
 The releases have `SHA256SUMS` beside the builds for x86_64 and aarch64, which are made on Fedora 44. The Open files
@@ -25,13 +33,13 @@ button needs `zenity`. The `dots.sh setup` of hyprland-dots does all of this.
 ## Running
 
 ```bash
-dots-player film.mkv                    # a video, from where it was left
-dots-player ~/Music                     # everything in a folder
-dots-player --shuffle ~/Music           # in another order each time
-dots-player --no-window --shuffle ~/Music   # background music
-dots-player --start 1:30 --sub Film.et.srt --fullscreen film.mkv
-dots-player                             # an empty window to drop files on
-dots-player --help                      # all options
+unreel film.mkv                    # a video, from where it was left
+unreel ~/Music                     # everything in a folder
+unreel --shuffle ~/Music           # in another order each time
+unreel --no-window --shuffle ~/Music   # background music
+unreel --start 1:30 --sub Film.et.srt --fullscreen film.mkv
+unreel                             # an empty window to drop files on
+unreel --help                      # all options
 ```
 
 | Option | Does |
@@ -43,26 +51,26 @@ dots-player --help                      # all options
 | `--sub FILE`, `--no-subs` | the subtitles to begin with |
 | `--sub-lang LANG`, `--audio-lang LANG` | the languages to prefer instead of English, such as `et,en` |
 
-`dots-player ctl` asks a player that already runs, for shortcuts and scripts. It is the one that plays, else the newest;
+`unreel ctl` asks a player that already runs, for shortcuts and scripts. It is the one that plays, else the newest;
 `--music` and `--window` say which kind is meant.
 
 ```bash
-dots-player ctl toggle                  # also play, pause, stop, next, previous, raise, quit
-dots-player ctl seek +30                # or -30, or a time: 1:30
-dots-player ctl volume -5               # or a percentage: 40
-dots-player ctl speed 1.5               # also repeat one|all|off, shuffle on|off, fullscreen on|off|toggle
-dots-player ctl open ~/Videos/film.mkv  # in the window that is open
-dots-player ctl status --json           # for scripts; exit status 1 when no player runs
+unreel ctl toggle                  # also play, pause, stop, next, previous, raise, quit
+unreel ctl seek +30                # or -30, or a time: 1:30
+unreel ctl volume -5               # or a percentage: 40
+unreel ctl speed 1.5               # also repeat one|all|off, shuffle on|off, fullscreen on|off|toggle
+unreel ctl open ~/Videos/film.mkv  # in the window that is open
+unreel ctl status --json           # for scripts; exit status 1 when no player runs
 ```
 
-Its desktop entry (`dots-player.desktop`) puts it in the launcher and under "Open with". The window opens
+Its desktop entry (`unreel.desktop`) puts it in the launcher and under "Open with". The window opens
 at the size of the video or at most 90% of the screen.
 
 To make it the default for all it can play:
 
 ```bash
-entry=~/.local/share/applications/dots-player.desktop
-xdg-mime default dots-player.desktop $(sed -n 's/^MimeType=//p' $entry | tr ';' ' ')
+entry=~/.local/share/applications/unreel.desktop
+xdg-mime default unreel.desktop $(sed -n 's/^MimeType=//p' $entry | tr ';' ' ')
 ```
 
 It plays files on this computer only: no web addresses, and no playlist files (`m3u`, `pls`).
@@ -99,8 +107,8 @@ video's (`Film.srt`, `Film.et.ass`). HDR videos are shown in the screen's normal
 
 ## Media keys
 
-The player is on the session bus (MPRIS) as `org.mpris.MediaPlayer2.dots_player.instance<PID>`, and the background
-music as `org.mpris.MediaPlayer2.dots_player.music`. Media keys, desktop panels and `playerctl` use that. A name can only be
+The player is on the session bus (MPRIS) as `org.mpris.MediaPlayer2.unreel.instance<PID>`, and the background
+music as `org.mpris.MediaPlayer2.unreel.music`. Media keys, desktop panels and `playerctl` use that. A name can only be
 taken once, so there is never a second background player.
 
 ## How it works
@@ -111,9 +119,9 @@ taken once, so there is never a second background player.
 | `frames.rs`, `frame.rs`, `color.rs` | The decoded picture, its direction and size, and the maths from its numbers to the screen's colours (BT.601, BT.709, BT.2020, HDR10, HLG) |
 | `video.rs`, `video.wgsl` | Draws the picture and the subtitles on the graphics chip |
 | `subtitles.rs`, `ass.rs`, `captions.rs`, `textpads.rs` | Subtitles, drawn by libass at the size of the window; SRT and WebVTT are turned into ASS first |
-| `session.rs`, `playlist.rs`, `store.rs` | What the player does with a command, the list, and what is kept in `~/.local/state/dots-player` |
+| `session.rs`, `playlist.rs`, `store.rs` | What the player does with a command, the list, and what is kept in `~/.local/state/unreel` |
 | `cli.rs`, `start.rs`, `languages.rs` | The command line, and what it asks of the start |
-| `ctl.rs`, `report.rs` | `dots-player ctl` |
+| `ctl.rs`, `report.rs` | `unreel ctl` |
 | `mpris.rs`, `art.rs` | The media interface and the covers it shows |
 | `app.rs`, `controls.rs`, `audioview.rs`, `actions.rs`, `fade.rs`, `placing.rs` | The window |
 | `filedrop.rs` | Files dropped on the window, which winit does not report on Wayland |
@@ -132,7 +140,7 @@ cargo build --release --locked
 dbus-run-session -- cargo test --locked      # a bus of its own, so no real player is touched
 cargo build --features silent && tests/ctl.test.sh
 cargo clippy --locked --all-targets -- -D warnings
-install -Dm755 target/release/dots-player ~/.local/bin/dots-player
+install -Dm755 target/release/unreel ~/.local/bin/unreel
 ```
 
 Building needs `gstreamer1-devel` and `gstreamer1-plugins-base-devel` besides Rust. The icons are in `icons/`.

@@ -4,13 +4,13 @@ use std::path::PathBuf;
 use std::process::{Command as Run, Stdio};
 use std::time::{Duration, Instant};
 
-use dots_player::command::Command;
-use dots_player::events::{PlayState, Tags};
-use dots_player::mpris::{self, Handle, MprisError};
-use dots_player::playlist::Repeat;
-use dots_player::session::Status;
-use dots_player::tracks::Tracks;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+use unreel::command::Command;
+use unreel::events::{PlayState, Tags};
+use unreel::mpris::{self, Handle, MprisError};
+use unreel::playlist::Repeat;
+use unreel::session::Status;
+use unreel::tracks::Tracks;
 
 fn assert_private_bus() {
     let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
@@ -103,7 +103,7 @@ impl Player {
 
 #[test]
 fn should_hand_over_what_the_media_keys_ask() {
-    let mut player = Player::new("dots_player.test_keys");
+    let mut player = Player::new("unreel.test_keys");
     for (method, command) in [
         ("Player.PlayPause", Command::PlayPause),
         ("Player.Play", Command::Play),
@@ -124,7 +124,7 @@ fn should_hand_over_what_the_media_keys_ask() {
 
 #[test]
 fn should_jump_only_in_the_file_that_was_meant() {
-    let mut player = Player::new("dots_player.test_position");
+    let mut player = Player::new("unreel.test_position");
     let metadata = player.property("Metadata");
     let track = metadata
         .split('\'')
@@ -146,7 +146,7 @@ fn should_jump_only_in_the_file_that_was_meant() {
 
 #[test]
 fn should_open_local_files_only() {
-    let mut player = Player::new("dots_player.test_open");
+    let mut player = Player::new("unreel.test_open");
     let open = player.asks("Player.OpenUri", &["file:///a%20b.mkv"]);
     assert_eq!(open, Some(Command::Open(vec![PathBuf::from("/a b.mkv")])));
     let refused = player.gdbus("org.mpris.MediaPlayer2.Player.OpenUri", &["https://example.org/a.mkv"]);
@@ -156,7 +156,7 @@ fn should_open_local_files_only() {
 
 #[test]
 fn should_tell_what_plays() {
-    let mut player = Player::new("dots_player.test_status");
+    let mut player = Player::new("unreel.test_status");
     assert!(player.property("CanControl").contains("true"));
     assert!(player.property("CanGoNext").contains("true") && player.property("CanGoPrevious").contains("false"));
     let metadata = player.property("Metadata");
@@ -188,7 +188,7 @@ fn should_tell_what_plays() {
 
 #[test]
 fn should_count_the_position_on_while_playing() {
-    let mut player = Player::new("dots_player.test_count");
+    let mut player = Player::new("unreel.test_count");
     let micros = |player: &Player| {
         let text = player.property("Position");
         text.trim_matches(|c: char| !c.is_ascii_digit())
@@ -212,7 +212,7 @@ fn should_count_the_position_on_while_playing() {
 
 #[test]
 fn should_send_a_signal_only_for_changes_and_jumps() {
-    let mut player = Player::new("dots_player.test_signals");
+    let mut player = Player::new("unreel.test_signals");
     let mut monitor = Run::new("gdbus")
         .args(["monitor", "--session", "--dest", &player.name])
         .stdout(Stdio::piped())
@@ -239,13 +239,13 @@ fn should_send_a_signal_only_for_changes_and_jumps() {
 
 #[test]
 fn should_refuse_a_name_that_is_taken() {
-    let player = Player::new("dots_player.test_taken");
+    let player = Player::new("unreel.test_taken");
     let (sender, _commands) = unbounded_channel();
     assert!(matches!(
-        mpris::serve("dots_player.test_taken", sender),
+        mpris::serve("unreel.test_taken", sender),
         Err(MprisError::Taken)
     ));
     drop(player);
     let (sender, _commands) = unbounded_channel();
-    assert!(mpris::serve("dots_player.test_taken", sender).is_ok());
+    assert!(mpris::serve("unreel.test_taken", sender).is_ok());
 }

@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 
-use dots_icons::{bytes as ico, themed_icon};
 use iced::widget::{Column, Row, button, column, container, row, scrollable, slider, space, stack, text, tooltip};
 use iced::{Alignment, Element, Fill, Length};
+use unreel_icons::{bytes as ico, themed_icon};
 
 use crate::actions::{self, Action, Choice, Control, Menu, Place};
 use crate::app::Message;

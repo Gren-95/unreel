@@ -653,32 +653,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dots-icons"
-version = "0.1.0"
-dependencies = [
- "iced",
-]
-
-[[package]]
-name = "dots-player"
-version = "0.1.0"
-dependencies = [
- "dots-icons",
- "gstreamer",
- "gstreamer-app",
- "gstreamer-video",
- "iced",
- "image",
- "libloading",
- "mpris-server",
- "rustix 1.1.6",
- "serde_json",
- "tokio",
- "wayland-client",
- "winit",
-]
-
-[[package]]
 name = "downcast-rs"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3829,6 +3803,32 @@ name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
+
+[[package]]
+name = "unreel"
+version = "0.1.0"
+dependencies = [
+ "gstreamer",
+ "gstreamer-app",
+ "gstreamer-video",
+ "iced",
+ "image",
+ "libloading",
+ "mpris-server",
+ "rustix 1.1.6",
+ "serde_json",
+ "tokio",
+ "unreel-icons",
+ "wayland-client",
+ "winit",
+]
+
+[[package]]
+name = "unreel-icons"
+version = "0.1.0"
+dependencies = [
+ "iced",
+]
 
 [[package]]
 name = "usvg"

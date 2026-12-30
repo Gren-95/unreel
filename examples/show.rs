@@ -5,13 +5,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use dots_player::events::Event;
-use dots_player::frame::Frame;
-use dots_player::library;
-use dots_player::pipeline::{Pipeline, Sinks};
-use dots_player::video;
 use iced::futures::{SinkExt, Stream};
 use tokio::sync::mpsc::UnboundedReceiver;
+use unreel::events::Event;
+use unreel::frame::Frame;
+use unreel::library;
+use unreel::pipeline::{Pipeline, Sinks};
+use unreel::video;
 
 static EVENTS: Mutex<Option<UnboundedReceiver<Event>>> = Mutex::new(None);
 

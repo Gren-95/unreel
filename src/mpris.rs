@@ -25,7 +25,7 @@ use crate::playlist::Repeat;
 use crate::session::Status;
 
 /// What makes the background music the only one of its kind.
-pub const MUSIC_NAME: &str = "dots_player.music";
+pub const MUSIC_NAME: &str = "unreel.music";
 /// How long the bus may take to answer before the player goes on without it.
 const PATIENCE: Duration = Duration::from_secs(2);
 /// A position this far from where playing on would have got to is a jump.
@@ -33,7 +33,7 @@ const JUMP: Duration = Duration::from_millis(700);
 
 /// The name of a window's player; each has its own.
 pub fn window_name(pid: u32) -> String {
-    format!("dots_player.instance{pid}")
+    format!("unreel.instance{pid}")
 }
 
 #[derive(Debug)]
@@ -131,7 +131,7 @@ fn time(duration: Duration) -> Time {
 }
 
 fn track_id(number: u64) -> TrackId {
-    TrackId::try_from(format!("/org/dots/player/track/{number}")).expect("a valid path")
+    TrackId::try_from(format!("/org/unreel/track/{number}")).expect("a valid path")
 }
 
 fn runtime_dir() -> PathBuf {
@@ -233,7 +233,7 @@ fn run(name: &str, interface: Interface, mut changes: UnboundedReceiver<Change>,
                 }
             };
             if let Err(error) = sent {
-                eprintln!("dots-player: media interface: {error}");
+                eprintln!("unreel: media interface: {error}");
             }
         }
         // A new player may take the name right after this one is gone.
@@ -405,11 +405,11 @@ impl RootInterface for Interface {
     }
 
     async fn identity(&self) -> fdo::Result<String> {
-        Ok("Player".to_owned())
+        Ok("Unreel".to_owned())
     }
 
     async fn desktop_entry(&self) -> fdo::Result<String> {
-        Ok("dots-player".to_owned())
+        Ok("unreel".to_owned())
     }
 
     async fn supported_uri_schemes(&self) -> fdo::Result<Vec<String>> {

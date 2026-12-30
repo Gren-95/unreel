@@ -101,7 +101,7 @@ mod tests {
     use crate::frame::testing::frame;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("dots-player-shot-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("unreel-shot-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
     }

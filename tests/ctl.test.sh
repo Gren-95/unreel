@@ -1,10 +1,10 @@
 #!/bin/bash
-# Tests `dots-player ctl` against a real background player whose sound goes nowhere, on a session bus of its own.
-#   cargo build --features silent && tests/ctl.test.sh [target/debug/dots-player]
+# Tests `unreel ctl` against a real background player whose sound goes nowhere, on a session bus of its own.
+#   cargo build --features silent && tests/ctl.test.sh [target/debug/unreel]
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-player=$(realpath "${1:-$here/../target/debug/dots-player}")
+player=$(realpath "${1:-$here/../target/debug/unreel}")
 if [[ -z ${DOTS_TEST_DIR:-} ]]; then
     # Set before the bus starts, so nothing it starts comes near the real folders.
     DOTS_TEST_DIR=$(mktemp -d)
@@ -36,7 +36,7 @@ check() {
 
 out=$(ctl status 2>&1)
 code=$?
-check "no player is said and fails" test "$code:$out" = "1:dots-player: no player is running"
+check "no player is said and fails" test "$code:$out" = "1:unreel: no player is running"
 
 song="$DOTS_TEST_DIR/a & b #1.flac"
 other="$DOTS_TEST_DIR/c.flac"
@@ -70,5 +70,5 @@ check "--window leaves the music alone" is '.state == "playing"'
 ctl --music toggle
 check "--music finds it" is '.state == "paused"'
 ctl quit
-check "quit" test "$(ctl status 2>&1)" = "dots-player: no player is running"
+check "quit" test "$(ctl status 2>&1)" = "unreel: no player is running"
 exit $failed

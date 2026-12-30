@@ -76,7 +76,7 @@ pub fn subtitles_for(video: &Path) -> Vec<PathBuf> {
 /// Media files under `dir`. Links inside are not followed, so a loop of links cannot trap it.
 fn collect(dir: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
-        eprintln!("dots-player: cannot read {}", dir.display());
+        eprintln!("unreel: cannot read {}", dir.display());
         return;
     };
     for entry in entries.flatten() {
@@ -129,7 +129,7 @@ mod tests {
 
     impl Scratch {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("dots-player-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("unreel-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
             Self(dir)

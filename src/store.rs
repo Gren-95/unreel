@@ -36,13 +36,13 @@ impl Mode {
     }
 }
 
-/// `$XDG_STATE_HOME/dots-player`, else `~/.local/state/dots-player`.
+/// `$XDG_STATE_HOME/unreel`, else `~/.local/state/unreel`.
 pub fn default_dir() -> PathBuf {
     std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|dir| dir.is_absolute())
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/state"))
-        .join("dots-player")
+        .join("unreel")
 }
 
 /// The state folder. Files are read again for each call, as several windows may be open.
@@ -192,7 +192,7 @@ mod tests {
 
     impl Scratch {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("dots-player-store-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("unreel-store-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             Self(dir)
         }

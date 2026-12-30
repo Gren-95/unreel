@@ -59,7 +59,7 @@ impl std::fmt::Debug for Subtitles {
 impl Stage {
     fn renderer(&mut self) -> Result<&mut Renderer, String> {
         self.renderer
-            .get_or_insert_with(|| Renderer::new().inspect_err(|error| eprintln!("dots-player: {error}")))
+            .get_or_insert_with(|| Renderer::new().inspect_err(|error| eprintln!("unreel: {error}")))
             .as_mut()
             .map_err(|error| error.clone())
     }
@@ -189,7 +189,7 @@ mod tests {
     }
 
     fn file(name: &str, content: &[u8]) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("dots-player-{}-{name}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("unreel-{}-{name}", std::process::id()));
         std::fs::write(&path, content).unwrap();
         path
     }

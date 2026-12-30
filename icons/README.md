@@ -1,6 +1,6 @@
-# dots-icons
+# unreel-icons
 
-The Lucide icons dots-player uses, as SVG files in `svg/`, pinned to the
+The Lucide icons unreel uses, as SVG files in `svg/`, pinned to the
 Lucide release in `LUCIDE_VERSION`. `src/bytes.rs` has one `&[u8]` constant per icon (`UNDO_2` is `undo-2.svg`) and
 `themed_icon` draws one in the colour of the text around it.
 

@@ -122,7 +122,7 @@ impl Inner {
             Shown::Stream(id) => self.subtitles.show_stream(&id),
             Shown::File(path) => {
                 if let Err(error) = self.subtitles.show_file(&path) {
-                    eprintln!("dots-player: {}: {error}", path.display());
+                    eprintln!("unreel: {}: {error}", path.display());
                 }
             }
         }

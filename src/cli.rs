@@ -11,9 +11,9 @@ use crate::session::MAX_VOLUME;
 use crate::start::Start;
 use crate::timetext::parse_time;
 
-pub const USAGE: &str = "usage: dots-player [OPTION]... [FILE|FOLDER]...
-       dots-player ctl COMMAND
-       dots-player --help | --version";
+pub const USAGE: &str = "usage: unreel [OPTION]... [FILE|FOLDER]...
+       unreel ctl COMMAND
+       unreel --help | --version";
 
 pub const HELP: &str = "Plays videos and music.
 
@@ -38,7 +38,7 @@ Tracks:
   --                     what follows are files, whatever they are called
 
 Asking a player that runs:
-  dots-player ctl [--music|--window] COMMAND
+  unreel ctl [--music|--window] COMMAND
   play, pause, toggle, stop, next, previous, raise, quit
   seek TIME|+SECONDS|-SECONDS
   volume PERCENT|+PERCENT|-PERCENT
